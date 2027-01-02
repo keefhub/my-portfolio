@@ -1,3 +1,4 @@
+import { wordsOf } from "./assistantText";
 import { currentSpendingMonth } from "./spending";
 import { MONTH_NAMES } from "./subscriptions";
 
@@ -54,7 +55,7 @@ function recentMonth(number: number, today: string, orCurrent: boolean): string 
 
 // The one month named inside a phrase; null when there is none, there are two, or the phrase points elsewhere.
 function monthInPhrase(phrase: string, today: string): string | null {
-  const words: string[] = phrase.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const words = wordsOf(phrase.toLowerCase());
   if (words.some((word) => word === "next" || word === "before" || word === "after")) return null;
   const mentions = words.flatMap((word, at) => {
     if (word === "month") return words[at - 1] === "this" || words[at - 1] === "last" ? [at] : [];

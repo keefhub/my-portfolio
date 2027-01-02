@@ -55,25 +55,31 @@ function tokensOf(text: string): Token[] {
 }
 
 type Phrase = { value: number; last: number };
+// The token at an index, when only blanks or a hyphen part it from the one before.
+type Next = (index: number) => Token | null;
+
+// A phrase that is one fixed form: "double", "half", "half a thousand", "a third". Undefined leaves it to the counting.
+function fixedPhrase(head: string, first: number, word: (index: number) => string): Phrase | null | undefined {
+  if (head === "double") return { value: 2, last: first };
+  if (head === "half") {
+    const scale = SCALES.get(word(first + 2));
+    return isArticle(word(first + 1)) && scale !== undefined ? { value: scale / 2, last: first + 2 } : { value: 0.5, last: first };
+  }
+  if (!isArticle(head)) return undefined;
+  if (word(first + 1) === "third") return { value: 1 / 3, last: first + 1 };
+  return isScale(word(first + 1)) ? undefined : null;
+}
 
 function phraseAt(text: string, tokens: readonly Token[], first: number): Phrase | null {
-  // The token at `index`, when only blanks or a hyphen part it from the one before.
-  const next = (index: number): Token | null => {
+  const next: Next = (index) => {
     const token = tokens[index];
     return token !== undefined && /^[\s-]*$/.test(text.slice(tokens[index - 1].end, token.start)) ? token : null;
   };
   const word = (index: number): string => next(index)?.word ?? "";
   const head = tokens[first];
 
-  if (head.word === "double") return { value: 2, last: first };
-  if (head.word === "half") {
-    const scale = SCALES.get(word(first + 2));
-    return isArticle(word(first + 1)) && scale !== undefined ? { value: scale / 2, last: first + 2 } : { value: 0.5, last: first };
-  }
-  if (isArticle(head.word)) {
-    if (word(first + 1) === "third") return { value: 1 / 3, last: first + 1 };
-    if (!isScale(word(first + 1))) return null;
-  }
+  const fixed = fixedPhrase(head.word, first, word);
+  if (fixed !== undefined) return fixed;
 
   let total = 0;
   let current = 0;

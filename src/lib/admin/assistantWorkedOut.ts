@@ -2,9 +2,10 @@ import { WEEKDAYS, bareDayWords, countsFromToday, dayOfWords } from "./assistant
 import { monthOfWords } from "./assistantMonth";
 import { numberPhrases, readNumber } from "./assistantNumbers";
 import type { FromEntry } from "./assistantParse";
+import type { Heard } from "./assistantReader";
 import { MONTHLY_WORDS, SUGGEST_FIELDS, YEARLY_WORDS, suggestedKeys } from "./assistantSuggest";
 import type { FieldPolicy, SuggestSubject, SuggestValue } from "./assistantSuggest";
-import { normalise, saidFigures, saidWhole, typedIn, wholeMentions, wordTyped } from "./assistantText";
+import { escapeRegExp, normalise, saidFigures, saidWhole, typedIn, wholeMentions, wordTyped, wordsOf } from "./assistantText";
 import { backsName, wordFit } from "./assistantWordFit";
 import { MONTH_NAMES, SUBSCRIPTION_CURRENCIES } from "./subscriptions";
 import { isDayText } from "./calendar";
@@ -45,6 +46,34 @@ export function marksOf(worked: WorkedMark[]): { marks?: ReplyMarks } {
 
 export function workedText(mark: WorkedMark): string {
   return `Worked out from "${mark.words}"`;
+}
+
+// Whether the owner wrote every part of a text that stands between its marked figures. A figure is cut out only where
+// it stands whole: "5" is not cut from "50", "15", "2025" or "1.5".
+function ownedBesides(text: string, figures: readonly string[], ownerWords: string): boolean {
+  return figures
+    .map((figure) => new RegExp(`(?<!\\d[.,]?)${escapeRegExp(figure)}(?![.,]?\\d)`, "u"))
+    .reduce((parts, whole) => parts.flatMap((part) => part.split(whole)), [text])
+    .map((part) => part.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
+    .every((part) => part === "" || saidWhole(part, ownerWords));
+}
+
+// A value carries the worked mark or "Suggested", never both. A mark of the whole value drops "Suggested". A mark of a
+// figure or of a list item keeps it only for what is left: a text the owner did not write, or an item with no mark.
+export function suggestedBeside(
+  keys: readonly string[],
+  worked: readonly WorkedMark[],
+  values: Readonly<Record<string, unknown>>,
+  ownerWords: string,
+): string[] {
+  return keys.filter((key) => {
+    const marks = worked.filter((mark) => mark.key === key);
+    if (marks.length === 0) return true;
+    if (marks.some((mark) => mark.value === undefined)) return false;
+    const marked = marks.map((mark) => mark.value ?? "");
+    const parts = [values[key]].flat().filter(isString);
+    return parts.length === 0 || parts.some((part) => !marked.includes(part) && !ownedBesides(part, marked, ownerWords));
+  });
 }
 
 // ---- One value
@@ -286,18 +315,33 @@ function heldIn(text: string): Named[] {
   });
 }
 
-let unheld: { codes: Set<string>; names: Set<string> } | null = null;
+// The dollar signs of currencies the site does not hold.
+const UNHELD_SIGNS = "(?:HK|NZ|CA|C)\\$";
 
-// The codes the site does not hold, and the last word of their currency names.
-function unheldCurrencies(): { codes: Set<string>; names: Set<string> } {
+type Unheld = { codes: Set<string>; names: Set<string>; written: RegExp };
+
+let unheld: Unheld | null = null;
+
+// A sign, or a currency name of two words or more (plural or not) that no held pattern covers as a whole.
+function unheldPattern(fullNames: readonly string[]): RegExp {
+  const names = [...new Set(fullNames)]
+    .filter((name) => name.includes(" ") && !heldIn(name).some((held) => held.phrase.length === name.length))
+    .sort((a, b) => b.length - a.length)
+    .map((name) => name.split(/\s+/).map(escapeRegExp).join("\\s+"));
+  return new RegExp(`(?<!\\p{L})(?:${UNHELD_SIGNS}|(?:${names.join("|")})s?(?!\\p{L}))`, "iu");
+}
+
+// The codes the site does not hold, the last word of their currency names, and how a whole name or sign is written.
+function unheldCurrencies(): Unheld {
   if (unheld !== null) return unheld;
   const codes = Intl.supportedValuesOf("currency").filter((code) => !(SUBSCRIPTION_CURRENCIES as readonly string[]).includes(code));
   const display = new Intl.DisplayNames("en", { type: "currency" });
+  const fullName = (code: string): string => (display.of(code) ?? "").replace(/\(.*\)/, "").trim();
   const names = codes
     .filter((code) => !code.startsWith("X"))
-    .map((code) => (display.of(code) ?? "").replace(/\(.*\)/, "").trim().split(/\s+/).at(-1)?.toLowerCase().replace(/s$/, "") ?? "")
+    .map((code) => fullName(code).split(/\s+/).at(-1)?.toLowerCase().replace(/s$/, "") ?? "")
     .filter((name) => /^\p{L}+$/u.test(name) && !HELD_NAMES.has(name));
-  unheld = { codes: new Set(codes), names: new Set(names) };
+  unheld = { codes: new Set(codes), names: new Set(names), written: unheldPattern(codes.map(fullName)) };
   return unheld;
 }
 
@@ -311,6 +355,11 @@ function isUnheldName(word: string): boolean {
 function unheldIn(text: string): string | null {
   const words: string[] = text.match(/\p{L}+/gu) ?? [];
   return words.find((word) => unheldCurrencies().codes.has(word.toUpperCase()) || isUnheldName(word)) ?? null;
+}
+
+// The whole name or sign of a currency the site does not hold, as the text writes it.
+function unheldWritten(text: string): string | null {
+  return unheldCurrencies().written.exec(text)?.[0] ?? null;
 }
 
 // Such a word standing right after a figure; a code only in capitals, so an ordinary word is not one.
@@ -328,8 +377,11 @@ function unheldAfterFigure(words: string): string | null {
 // The words of a currency the site does not hold that stand behind this value, or null.
 function unheldCurrency(code: string, backed: boolean, f: Field): string | null {
   for (const { words } of f.quoted) {
-    if (unheldIn(words) !== null) return words;
+    if (unheldWritten(words) !== null || unheldIn(words) !== null) return words;
   }
+  // A whole name or sign stands whatever the model sent, before any held word inside it is read.
+  const written = unheldWritten(f.ownerWords);
+  if (written !== null) return written;
   if (code !== "" && unheldCurrencies().codes.has(code) && wordTyped(code, f.ownerWords)) return code;
   return backed ? null : unheldAfterFigure(f.ownerWords);
 }
@@ -649,19 +701,17 @@ export function readFacts(input: ReadFactsInput): ReadFactsResult {
 
 // ---- A post's and a note's reply
 
-type Said = { instruction: string; today: string; from: readonly FromEntry[]; earlier: readonly FromEntry[] };
-
-export function readSubjectFacts(subject: SuggestSubject, facts: FactRecord, values: Record<string, unknown>, said: Said): ReadFactsResult {
-  const { instruction: ownerWords, today, from, earlier } = said;
+export function readSubjectFacts(subject: SuggestSubject, facts: FactRecord, values: Record<string, unknown>, heard: Heard): ReadFactsResult {
+  const { instruction: ownerWords, today, from, earlier } = heard;
   return readFacts({ facts, values, from, earlier, ownerWords, today, subject });
 }
 
 // A title is the assistant's to word, so the shared rule does not search the owner's words for it. One the reply quoted
 // words for, spelled out from a typo or a short form, is still marked with them. Each of its words stands whole in the
 // instruction or is backed by the quoted words: nothing else the owner wrote backs one loosely.
-export function titleMark(title: string, said: Pick<Said, "instruction" | "from">): WorkedMark | null {
-  const entry = said.from.find((item) => item.field === "title" && item.words.trim() !== "" && saidWhole(item.words, said.instruction));
+export function titleMark(title: string, heard: Pick<Heard, "instruction" | "from">): WorkedMark | null {
+  const entry = heard.from.find((item) => item.field === "title" && item.words.trim() !== "" && saidWhole(item.words, heard.instruction));
   if (entry === undefined) return null;
-  const rest = (title.match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => !saidWhole(word, said.instruction));
+  const rest = wordsOf(title).filter((word) => !saidWhole(word, heard.instruction));
   return rest.length > 0 && backsName(rest.join(" "), entry.words) !== null ? { key: "title", words: entry.words } : null;
 }

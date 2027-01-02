@@ -1,5 +1,6 @@
 import { numberPhrases, type NumberPhrase } from "./assistantNumbers";
 import type { FromEntry } from "./assistantParse";
+import type { Heard } from "./assistantReader";
 import { saidFigures, saidWhole, typedIn, type SaidFigure } from "./assistantText";
 import type { WorkedMark } from "./assistantWorkedOut";
 
@@ -74,4 +75,10 @@ function checkText(draft: DraftText, input: DraftInput): DraftCheck {
 export function checkDraftedText(input: DraftInput): DraftCheck {
   const checks = input.texts.map((draft) => checkText(draft, input));
   return { worked: checks.flatMap((check) => check.worked), unbacked: checks.flatMap((check) => check.unbacked) };
+}
+
+// The marks of the drafted texts, or null when one carries a figure or link with no basis.
+export function draftMarks(texts: readonly DraftText[], backing: string, heard: Pick<Heard, "instruction" | "from">): WorkedMark[] | null {
+  const check = checkDraftedText({ texts, from: heard.from, backing, ownerWords: heard.instruction });
+  return check.unbacked.length > 0 ? null : check.worked;
 }

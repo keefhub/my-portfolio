@@ -1,7 +1,8 @@
-import { checkDraftedText, type DraftCheck } from "@/lib/admin/assistantDraft";
+import { draftMarks } from "@/lib/admin/assistantDraft";
+import type { Heard } from "@/lib/admin/assistantReader";
 import type { FromEntry } from "@/lib/admin/assistantParse";
 import type { SuggestSubject } from "@/lib/admin/assistantSuggest";
-import { readFacts, type FactRecord, type ReadFactsResult } from "@/lib/admin/assistantWorkedOut";
+import { readFacts, type FactDecl, type FactRecord, type ReadFactsResult, type WorkedMark } from "@/lib/admin/assistantWorkedOut";
 import { sectionOf } from "@/lib/admin/assistantListSections";
 import type { ListSection } from "@/lib/admin/assistantListSections";
 import type { FieldKind } from "@/lib/admin/assistantSectionKit";
@@ -76,9 +77,6 @@ export function readSetValues(section: ListSection, source: unknown, from: reado
   return readHeard(set, taken, from);
 }
 
-// What the owner said in this turn and what the reply quoted of it.
-export type Heard = { instruction: string; today: string; from: readonly FromEntry[]; earlier: readonly FromEntry[] };
-
 function factsOn(section: ListSection, on: "add" | "set"): FactRecord {
   return Object.fromEntries(
     sectionOf(section).fields.flatMap((field) => (field.on === "both" || field.on === on ? [[field.key, field.fact]] : [])),
@@ -117,23 +115,30 @@ export function readTarget(section: ListSection, target: string, heard: Heard): 
   return read.absent.length > 0 ? null : String(read.values.target);
 }
 
-// The drafted texts, and the web addresses of the lists of names, checked against the owner's words and the stored entry.
-export function checkSectionDrafts(
-  section: ListSection,
-  values: Record<string, unknown>,
-  backing: string,
-  heard: Heard,
-): DraftCheck {
+const declaredOf = (fact: FactDecl) => (typeof fact === "string" ? { fact, row: undefined } : fact);
+
+// The values of a section under the card row each marks.
+export function rowValues(section: ListSection, values: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    sectionOf(section).fields.flatMap((field) =>
+      values[field.key] === undefined ? [] : [[declaredOf(field.fact).row ?? field.key, values[field.key]]],
+    ),
+  );
+}
+
+// The marks of the drafted texts and of the web addresses of the lists of names, checked against the owner's words and the
+// stored entry; null when one has no basis.
+export function sectionDraftMarks(section: ListSection, values: Record<string, unknown>, backing: string, heard: Heard): WorkedMark[] | null {
   const drafts = sectionOf(section).fields.flatMap((field) => {
-    const declared = typeof field.fact === "string" ? { fact: field.fact, row: undefined } : field.fact;
-    const linksOnly = declared?.fact === "name" && field.kind === "list";
-    if (declared?.fact !== "drafted" && !linksOnly) return [];
+    const declared = declaredOf(field.fact);
+    const linksOnly = declared.fact === "name" && field.kind === "list";
+    if (declared.fact !== "drafted" && !linksOnly) return [];
     const texts = stringsOf(values[field.key]).map((text) => ({ key: field.key, text, linksOnly }));
     return texts.map((draft) => ({ draft, row: declared.row ?? field.key }));
   });
-  const check = checkDraftedText({ texts: drafts.map(({ draft }) => draft), from: heard.from, backing, ownerWords: heard.instruction });
+  const marks = draftMarks(drafts.map(({ draft }) => draft), backing, heard);
   const rowOf = (key: string): string => drafts.find(({ draft }) => draft.key === key)?.row ?? key;
-  return { worked: check.worked.map((mark) => ({ ...mark, key: rowOf(mark.key) })), unbacked: check.unbacked };
+  return marks === null ? null : marks.map((mark) => ({ ...mark, key: rowOf(mark.key) }));
 }
 
 export function stringsOf(value: unknown): string[] {

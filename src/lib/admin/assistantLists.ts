@@ -1,4 +1,4 @@
-import { leftOut as leftOutText, leftOutTyped, typedIn, which as whichText } from "@/lib/admin/assistantText";
+import { leftOut as leftOutText, which as whichText } from "@/lib/admin/assistantText";
 import { deleteQuestion } from "@/lib/admin/list";
 import {
   LIST_SECTIONS,
@@ -12,19 +12,19 @@ import {
   type SectionContent,
 } from "@/lib/admin/assistantListSections";
 import {
-  checkSectionDrafts,
+  rowValues,
+  sectionDraftMarks,
   isLeftOut,
   readAddValues,
   readSectionFacts,
   readSetValues,
   readTarget,
   stringsOf,
-  type Heard,
 } from "@/lib/admin/assistantListFields";
 import { kindSection, listKinds, namedByKind, parsedReply, type ParsedListReply } from "@/lib/admin/assistantListKinds";
-import { findTarget, notFoundText, nothingText, readGuardedAsync, type Found } from "@/lib/admin/assistantReader";
+import { findTarget, heardOf, keptLeftOut, notFoundText, nothingText, readGuardedAsync, type Found, type Heard } from "@/lib/admin/assistantReader";
 import type { FromEntry, ModelReply } from "@/lib/admin/assistantParse";
-import { marksOf, type FactRecord, type ReadFactsResult, type ReplyMarks, type WorkedMark } from "@/lib/admin/assistantWorkedOut";
+import { marksOf, suggestedBeside, type FactRecord, type ReadFactsResult, type ReplyMarks, type WorkedMark } from "@/lib/admin/assistantWorkedOut";
 import type { ReaderContext, RecordLoaders, ReplyFamily } from "@/lib/admin/assistantFamily";
 import { factQuestion, missingQuestion, pickFrom } from "@/lib/admin/assistantQuestion";
 import type { PickState } from "@/lib/admin/assistantQuestion";
@@ -192,11 +192,41 @@ function askFacts(
 }
 
 // The marks of the drafted texts, or null when one carries a figure or link with no basis.
-function draftMarks(section: ListSection, values: Record<string, unknown>, stored: SectionContent | null, heard: Heard): WorkedMark[] | null {
+function entryDraftMarks(section: ListSection, values: Record<string, unknown>, stored: SectionContent | null, heard: Heard): WorkedMark[] | null {
   const { prose } = sectionOf(section);
   const storedText = (key: string): string => (stored === null ? "" : prose(stored, key));
-  const check = checkSectionDrafts(section, values, `${storedText("description")} ${storedText("details")}`, heard);
-  return check.unbacked.length > 0 ? null : check.worked;
+  return sectionDraftMarks(section, values, `${storedText("description")} ${storedText("details")}`, heard);
+}
+
+type Defaulted = { values: Record<string, unknown>; defaulted: Record<string, string> };
+
+// The values of a new entry with the section's defaults put where nothing was given.
+function withSuggestDefaults(section: ListSection, values: Record<string, unknown>, today: string): Defaulted {
+  const { suggestDefaults } = sectionOf(section);
+  const filledIn: Defaulted = { values: { ...values }, defaulted: {} };
+  const defaults = typeof suggestDefaults === "function" ? suggestDefaults(today) : suggestDefaults;
+  for (const [key, text] of Object.entries(defaults ?? {})) {
+    const value = filledIn.values[key];
+    if (value === undefined || value === null || (typeof value === "string" && value.trim() === "")) {
+      filledIn.values[key] = text;
+      filledIn.defaulted[key] = text;
+    }
+  }
+  return filledIn;
+}
+
+// The needed facts a new entry lacks, all of a pair asked together.
+function neededFacts(section: ListSection, values: Record<string, unknown>): string[] {
+  const { askAmong, askTogether } = sectionOf(section);
+  const reduced: Record<string, SuggestValue> = {};
+  for (const [key, value] of Object.entries(values)) {
+    if (value === null || typeof value === "string" || typeof value === "number" || (Array.isArray(value) && value.every(isString))) {
+      reduced[key] = value as SuggestValue;
+    }
+  }
+  const among = askAmong?.(values);
+  const facts = missingFacts(section, reduced, among);
+  return askTogether === true && among !== undefined && facts.length > 0 && facts[0] === among[0] ? [...among] : facts;
 }
 
 // Step 3, a new entry; null when the reply's prose carries numbers or links nobody typed.
@@ -210,27 +240,9 @@ async function buildNewEntry(
 ): Promise<ListReply | null> {
   const { instruction, today } = heard;
   const subject: SuggestSubject = section;
-  const { suggestDefaults, askAmong, askTogether } = sectionOf(section);
   const read = readSectionFacts(section, "add", values, heard);
-  const withDefaults: Record<string, unknown> = { ...read.values };
-  const defaulted: Record<string, string> = {};
-  const defaults = typeof suggestDefaults === "function" ? suggestDefaults(today) : suggestDefaults;
-  for (const [key, text] of Object.entries(defaults ?? {})) {
-    const value = withDefaults[key];
-    if (value === undefined || value === null || (typeof value === "string" && value.trim() === "")) {
-      withDefaults[key] = text;
-      defaulted[key] = text;
-    }
-  }
-  const reduced: Record<string, SuggestValue> = {};
-  for (const [key, value] of Object.entries(withDefaults)) {
-    if (value === null || typeof value === "string" || typeof value === "number" || (Array.isArray(value) && value.every(isString))) {
-      reduced[key] = value as SuggestValue;
-    }
-  }
-  const among = askAmong?.(withDefaults);
-  let facts = missingFacts(subject, reduced, among);
-  if (askTogether === true && among !== undefined && facts.length > 0 && facts[0] === among[0]) facts = [...among];
+  const { values: withDefaults, defaulted } = withSuggestDefaults(section, read.values, today);
+  const facts = neededFacts(section, withDefaults);
   const d = sectionOf(section);
   const name = d.name(d.blank(withDefaults)).trim();
   const question = askFacts(d.noun, subject, name === "" ? null : name, facts, read);
@@ -238,14 +250,16 @@ async function buildNewEntry(
   const resolved = await resolveValues(section, withDefaults, null, loaders, today, instruction);
   if (resolved.kind === "message") return resolved.message;
   const built = resolved.values;
-  const drafted = draftMarks(section, built, null, heard);
+  const drafted = entryDraftMarks(section, built, null, heard);
   if (drafted === null) return null;
   const proposal: ListAddProposal = { ...buildAdd(section, built, entries), note };
   // A default put in after the reading is marked unless the owner typed it.
   const marked = [...read.suggested, ...suggestedKeys(subject, defaulted, instruction)];
-  const suggested = Object.keys(SUGGEST_FIELDS[subject]).filter((key) => marked.includes(key));
+  const worked = [...read.worked, ...drafted];
+  const keys = Object.keys(SUGGEST_FIELDS[subject]).filter((key) => marked.includes(key));
+  const suggested = suggestedBeside(keys, worked, rowValues(section, built), instruction);
   if (suggested.length > 0) proposal.suggested = suggested;
-  return { kind: "list-add", section, proposal, ...marksOf([...read.worked, ...drafted]) };
+  return { kind: "list-add", section, proposal, ...marksOf(worked) };
 }
 
 // Step 3, a change to a saved entry; null as for a new one.
@@ -267,7 +281,7 @@ async function buildChangedEntry(
   const resolved = await resolveValues(section, read.values, entry.content, loaders, today, instruction);
   if (resolved.kind === "message") return resolved.message;
   const { values } = resolved;
-  const drafted = draftMarks(section, values, entry.content, heard);
+  const drafted = entryDraftMarks(section, values, entry.content, heard);
   if (drafted === null) return null;
   const built = buildEdit(section, entry.content, values, entries, entry.id);
   if (built.missing !== null) {
@@ -389,10 +403,9 @@ export async function readListReply(
         (target.length <= 200 && (target.trim() !== "" || sectionOf(section).rules.findOptions(kind === "list-delete").blankFindsNothing)),
       unclear,
       build: async ({ section, ...given }, ctx): Promise<ListReply> => {
-        const heard: Heard = { instruction: ctx.instruction, today: ctx.today, from, earlier: ctx.earlierFrom ?? [] };
+        const heard = heardOf(ctx, from);
         // A left-out detail the owner did not type is dropped, and the target is the owner's own words or quoted ones.
-        const named = typedIn(ctx.instruction);
-        let parts: Parts = { ...given, leftOut: given.leftOut.filter((item) => leftOutTyped([item], named)) };
+        let parts: Parts = { ...given, leftOut: keptLeftOut(given.leftOut, ctx.instruction) };
         if (parts.target !== null) {
           const target = readTarget(section, parts.target, heard);
           if (target === null) return { kind: "message", reason: "ask", text: missingQuestion(sectionOf(section).noun, null, ["name"]) };

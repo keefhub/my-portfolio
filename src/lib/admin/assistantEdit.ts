@@ -1,6 +1,6 @@
 import { ASSISTANT_MESSAGES, dueDay, givenDue, isDue, taskSuggested } from "@/lib/admin/assistant";
 import type { AssistantServerReply } from "@/lib/admin/assistant";
-import { findTarget, firstProblem, notFoundText, nothingText, readGuarded } from "@/lib/admin/assistantReader";
+import { findTarget, firstProblem, heardOf, notFoundText, nothingText, readGuarded, type Heard } from "@/lib/admin/assistantReader";
 import type { FromEntry, ModelReply } from "@/lib/admin/assistantParse";
 import type { ReaderContext, ReplyFamily } from "@/lib/admin/assistantFamily";
 import { byLinkKey, byTagKey, linkKey, norm, sameState, stateOf } from "@/lib/admin/assistantTaskState";
@@ -8,7 +8,7 @@ import type { BoardData, LinkRow, TaskCore, TaskState } from "@/lib/admin/assist
 import { factQuestion, missingQuestion, pickFrom } from "@/lib/admin/assistantQuestion";
 import type { PickState } from "@/lib/admin/assistantQuestion";
 import { typedIn, which as whichText } from "@/lib/admin/assistantText";
-import { marksOf, readFacts, type FactRecord, type FactsOf, type ReadFactsResult } from "@/lib/admin/assistantWorkedOut";
+import { marksOf, readFacts, suggestedBeside, type FactRecord, type FactsOf, type ReadFactsResult } from "@/lib/admin/assistantWorkedOut";
 import { suggestedKeys } from "@/lib/admin/assistantSuggest";
 import { CHECKLIST_ITEM_LIMIT, checkItemText, checklistProblemMessage } from "@/lib/admin/taskChecklist";
 import { LINK_LIMIT, LINK_MESSAGES } from "@/lib/admin/taskLinks";
@@ -124,10 +124,8 @@ export const editFamily: ReplyFamily<AssistantServerReply> = {
 
 type EditContext = Pick<ReaderContext, "instruction" | "today" | "readBoard" | "earlierFrom"> & Partial<PickState>;
 
-type EditHeard = { context: EditContext; from: readonly FromEntry[] };
-
-function factsRead(facts: FactRecord, values: Record<string, unknown>, { context, from }: EditHeard): ReadFactsResult {
-  const { instruction: ownerWords, today, earlierFrom: earlier = [] } = context;
+function factsRead(facts: FactRecord, values: Record<string, unknown>, heard: Heard): ReadFactsResult {
+  const { instruction: ownerWords, today, from, earlier } = heard;
   return readFacts({ facts, values, from, earlier, ownerWords, today, subject: "task" });
 }
 
@@ -140,7 +138,7 @@ export async function readEditReply(reply: ModelReply, context: EditContext): Pr
   if (parsed === null) return UNCLEAR;
   const board = await context.readBoard(needsChoices(parsed));
   if (!isName(parsed.name)) return UNCLEAR;
-  const heard: EditHeard = { context, from: reply.from ?? [] };
+  const heard = heardOf(context, reply.from);
   // The task is named by the owner's own words, or by the words the reply quoted.
   const named = factsRead({ name: "target" }, { name: parsed.name }, heard);
   if (named.absent.length > 0) return ask(missingQuestion("task", null, ["name"]));
@@ -190,7 +188,7 @@ type LinkRequest = NonNullable<EditFields["addLinks"]>[number];
 
 // Each link named by the owner's words, or the one question for the first that is not. Quoted words that name no link
 // stand for one only when one link is asked for.
-function readLinks(requests: readonly LinkRequest[], heard: EditHeard): LinkRequest[] | AssistantServerReply {
+function readLinks(requests: readonly LinkRequest[], heard: Heard): LinkRequest[] | AssistantServerReply {
   const from = heard.from
     .filter((entry) => entry.field === "addLinks" && (requests.length === 1 || typeof entry.value === "string"))
     .map((entry) => ({ ...entry, field: "link" }));
@@ -313,7 +311,7 @@ function applyValues(after: TaskState, set: SetFields, today: string): Assistant
 type Change = { read: ReadFactsResult; fields: Omit<EditFields, "addLinks">; requests: LinkRequest[] };
 
 // Every value of the change read from the owner's words, or the one question about what was not.
-function readChange(title: string, given: EditFields, heard: EditHeard): Change | AssistantServerReply {
+function readChange(title: string, given: EditFields, heard: Heard): Change | AssistantServerReply {
   const { addLinks = [], ...rest } = given;
   const read = factsRead(EDIT_FACTS as FactRecord, rest, heard);
   if (read.unread.length > 0) return ask(factQuestion("task", title, read.unread, []));
@@ -323,8 +321,8 @@ function readChange(title: string, given: EditFields, heard: EditHeard): Change 
   return { read, fields: read.values as Change["fields"], requests };
 }
 
-function buildEdit(taskId: string, given: EditFields, board: BoardData, heard: EditHeard): AssistantServerReply {
-  const { instruction, today } = heard.context;
+function buildEdit(taskId: string, given: EditFields, board: BoardData, heard: Heard): AssistantServerReply {
+  const { instruction, today } = heard;
   const before = stateOf(taskId, board);
   if (before === null) return UNCLEAR;
   const change = readChange(before.title, given, heard);
@@ -345,7 +343,8 @@ function buildEdit(taskId: string, given: EditFields, board: BoardData, heard: E
   const suggestedTags = suggestedKeys("task", { tags: added }, instruction);
   // Only a value that changes is marked "Suggested".
   const changed = [...read.suggested, ...suggestedTags].filter((key) => changedKey(key, before, after));
-  const suggested = taskSuggested(changed, read.worked);
+  const values = { ...after, tags: added, checklist: after.checklist.slice(before.checklist.length) };
+  const suggested = suggestedBeside(taskSuggested(changed), read.worked, values, instruction);
   const edit = { taskId, before, after, newTags, addLinks, ...(suggested.length > 0 ? { suggested } : {}) };
   return { kind: "edit", edit, ...marksOf(read.worked) };
 }

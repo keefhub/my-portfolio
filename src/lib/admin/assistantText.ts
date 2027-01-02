@@ -23,6 +23,11 @@ export function hasForeignEmoji(text: string, instruction: string): boolean {
   return false;
 }
 
+// The words of a text: runs of letters and digits.
+export function wordsOf(text: string): string[] {
+  return text.match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
 export function normalise(text: string): string {
   return text.replace(/[©®™]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 }

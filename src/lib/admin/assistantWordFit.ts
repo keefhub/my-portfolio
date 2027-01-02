@@ -1,4 +1,4 @@
-import { typedIn } from "./assistantText";
+import { typedIn, wordsOf } from "./assistantText";
 
 // Whether typed words fit the words of a name: near spellings and short forms. Relative imports only, so plain Node
 // can load it.
@@ -7,7 +7,6 @@ export type WordFit = "same" | "strong" | "weak" | null;
 
 const COMMON = new Set(["a", "an", "the", "my", "to", "of", "in", "on", "add", "for", "and"]);
 
-const wordsOf = (text: string): string[] => text.match(/[\p{L}\p{N}]+/gu) ?? [];
 const bare = (word: string): string => wordsOf(word.toLowerCase()).join("");
 
 // Edits between two words, a swap of neighbours counting as one.

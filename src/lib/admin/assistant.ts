@@ -4,7 +4,7 @@ import { typedIn } from "@/lib/admin/assistantText";
 import type { ReaderContext } from "@/lib/admin/assistantFamily";
 import type { ModelReply } from "@/lib/admin/assistantParse";
 import { factQuestion } from "@/lib/admin/assistantQuestion";
-import { marksOf, readFacts, type FactsOf, type ReplyMarks, type WorkedMark } from "@/lib/admin/assistantWorkedOut";
+import { marksOf, readFacts, suggestedBeside, type FactsOf, type ReplyMarks } from "@/lib/admin/assistantWorkedOut";
 import { firstProblem, readGuarded } from "@/lib/admin/assistantReader";
 import type { TaskDeletion, TaskEdit } from "@/lib/admin/assistantTaskState";
 import { isDayText, shiftDay } from "@/lib/admin/calendar";
@@ -175,9 +175,37 @@ export function readModelReply(reply: ModelReply, context: TaskContext): Assista
   );
 }
 
-// The keys shown as "Suggested", in the form's order; a value marked as worked out is not suggested as well.
-export function taskSuggested(keys: readonly string[], worked: readonly WorkedMark[]): string[] {
-  return Object.keys(SUGGEST_FIELDS.task).filter((key) => keys.includes(key) && !worked.some((mark) => mark.key === key));
+// The keys shown as "Suggested", in the form's order.
+export function taskSuggested(keys: readonly string[]): string[] {
+  return Object.keys(SUGGEST_FIELDS.task).filter((key) => keys.includes(key));
+}
+
+// The tags of the proposal, each once, spelled as the board has it; a tag the board lacks is taken only when typed.
+function proposalTagsOf(names: readonly string[], context: TaskContext): ProposalTag[] | AssistantReply {
+  const proposalTags: ProposalTag[] = [];
+  const seen = new Set<string>();
+  for (const name of names) {
+    const tag = checkTagName(name, []);
+    if (!tag.ok) return rule(tagProblemMessage(tag.problem));
+    const key = tagKey(tag.name);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const existing = context.tagNames.find((known) => tagKey(known) === key);
+    if (existing !== undefined) proposalTags.push({ name: existing, isNew: false });
+    else if (typedIn(context.instruction)(tag.name)) proposalTags.push({ name: tag.name, isNew: true });
+  }
+  return proposalTags;
+}
+
+function checklistOf(items: readonly string[]): string[] | AssistantReply {
+  if (items.length > CHECKLIST_ITEM_LIMIT) return rule(checklistProblemMessage("too-many"));
+  const checked: string[] = [];
+  for (const item of items) {
+    const checkedItem = checkItemText(item);
+    if (!checkedItem.ok) return rule(checklistProblemMessage(checkedItem.problem));
+    checked.push(checkedItem.text);
+  }
+  return checked;
 }
 
 function buildProposal(given: GuardedTask, reply: ModelReply, context: TaskContext): AssistantReply {
@@ -199,8 +227,6 @@ function buildProposal(given: GuardedTask, reply: ModelReply, context: TaskConte
   }
   if (typeof title !== "string") return UNCLEAR;
   const due = givenDue(fields.due);
-  const tagList = tags ?? [];
-  const items = checklist ?? [];
 
   const checked = checkTaskValues({
     title,
@@ -217,26 +243,10 @@ function buildProposal(given: GuardedTask, reply: ModelReply, context: TaskConte
   const lowered = typeof priority === "string" ? priority.toLowerCase() : null;
   if (lowered !== null && !isPriority(lowered)) return rule(ASSISTANT_MESSAGES.priority);
 
-  const proposalTags: ProposalTag[] = [];
-  const seen = new Set<string>();
-  for (const name of tagList) {
-    const tag = checkTagName(name, []);
-    if (!tag.ok) return rule(tagProblemMessage(tag.problem));
-    const key = tagKey(tag.name);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const existing = context.tagNames.find((known) => tagKey(known) === key);
-    if (existing !== undefined) proposalTags.push({ name: existing, isNew: false });
-    else if (typedIn(context.instruction)(tag.name)) proposalTags.push({ name: tag.name, isNew: true });
-  }
-
-  if (items.length > CHECKLIST_ITEM_LIMIT) return rule(checklistProblemMessage("too-many"));
-  const proposalItems: string[] = [];
-  for (const item of items) {
-    const checkedItem = checkItemText(item);
-    if (!checkedItem.ok) return rule(checklistProblemMessage(checkedItem.problem));
-    proposalItems.push(checkedItem.text);
-  }
+  const proposalTags = proposalTagsOf(tags ?? [], context);
+  if (!Array.isArray(proposalTags)) return proposalTags;
+  const proposalItems = checklistOf(checklist ?? []);
+  if (!Array.isArray(proposalItems)) return proposalItems;
 
   const proposal: TaskProposal = {
     title: checked.values.title,
@@ -248,7 +258,8 @@ function buildProposal(given: GuardedTask, reply: ModelReply, context: TaskConte
     checklist: proposalItems,
   };
   const suggestedTags = suggestedKeys("task", { tags: proposalTags.map((tag) => tag.name) }, context.instruction);
-  const suggested = taskSuggested([...read.suggested, ...suggestedTags], read.worked);
+  const marked = taskSuggested([...read.suggested, ...suggestedTags]);
+  const suggested = suggestedBeside(marked, read.worked, { ...proposal, tags: proposalTags.map((tag) => tag.name) }, context.instruction);
   if (suggested.length > 0) proposal.suggested = suggested;
   return { kind: "proposal", proposal, more: more ?? false, ...marksOf(read.worked) };
 }

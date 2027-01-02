@@ -139,6 +139,11 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 2027-01-02T16:25:51.089Z | gate | 9 | - | - | pass | - | - | - |
 | 2027-01-02T16:25:51.302Z | commit | 9 | - | 1 | committed | - | - | - |
 | 2027-01-02T16:26:47.465Z | completion | 9 | - | - | e2e-pass | - | - | - |
+| 2027-01-02T16:30:15.933Z | dispatch | - | feature-review | 1 | fail | claude-sonnet-5-6 | 18/29803/2087094/389962 | 207.5s |
+| 2027-01-02T16:30:15.935Z | completion | 9 | - | - | review-fix | - | - | - |
+| 2027-01-02T16:39:17.644Z | dispatch | 9 | fix | 2 | done | claude-sonnet-5-6 | 18/13655/1049488/142336 | 540.8s |
+| 2027-01-02T16:42:50.100Z | gate | 9 | - | - | pass | - | - | - |
+| 2027-01-02T16:42:50.325Z | commit | 9 | - | 2 | committed | - | - | - |
 
 ## Steps
 
@@ -152,7 +157,7 @@ Rendered by `npm run factory -- close` (or `log`) from events.jsonl, the DONE wo
 | 6 | 5 | committed |
 | 7 | 4 | committed |
 | 8 | 3 | committed |
-| 9 | 1 | committed |
+| 9 | 2 | committed |
 
 Stops: risk-review-failed, risk-review-failed, task-failed-twice, risk-review-failed, risk-review-failed, risk-review-failed, risk-review-failed, risk-review-failed
 
@@ -268,12 +273,20 @@ Stops: risk-review-failed, risk-review-failed, task-failed-twice, risk-review-fa
 - Decision (implement a1): [auto] The reply shapes in the instruction now show a task's due and an experience entry's start and end as strings holding the owner's words, and the sentences asking for YYYY-MM or a worked-out weekday or date for a stated day were replaced; a suggested due day is still a weekday or relative object.
 - Decision (implement a1): [auto] Links, email addresses and paths are still to be copied character for character, because they are exact values.
 - Decision (implement a1): [auto] Each amended intent carries one bullet at the end of section 2.4 dated 2027-01-02, and OVERVIEW.md carries it as confirmed requirement 20.
+- Decision (fix a2): [auto] The day reader now ignores a leading "the" and a "the" before the day number, and reads "this <weekday>" as the bare weekday, so a weekday that is today still means a week later.
+- Decision (fix a2): [auto] The day reader decides on its own that a post's unbacked date becomes today's unless the words count from today; the second check in assistantPosts.ts is removed.
+- Decision (fix a2): [auto] The one shared titleMark and the post and note fact reading now live in assistantWorkedOut.ts, and titleMark uses the notes' whole-word test for both.
+- Decision (fix a2): [auto] One month-name reader in assistantMonth.ts now serves both the day and month readers.
+- Decision (fix a2): [auto] buildReply in assistantLists.ts is split into one function for a new entry and one for a change.
+- Decision (fix a2): [auto] For the review's notes, the model is now told to clear a field with null and no from entry, "two and a half thousand" reads as 2500, and the unused role and typing declarations are deleted.
+- Deviation (fix a2): No test row was added for the new day wording, because the locked tests were left unchanged; I checked it with a throwaway script that I deleted afterwards.
+- Deviation (fix a2): The month note about "on March 15" reading as March 2015 is not changed, because the spec requires that reading of a two-digit number.
 
 ## Totals
 
-- Events: 133
-- Wall time: 6h 41m 7s (first to last event)
+- Events: 138
+- Wall time: 6h 57m 9s (first to last event)
 
 | Model | In | Out | Cache read | Cache write |
 | --- | --- | --- | --- | --- |
-| claude-sonnet-5-6 | 1576 | 1326645 | 105493621 | 10651488 |
+| claude-sonnet-5-6 | 1612 | 1370103 | 108630203 | 11183786 |

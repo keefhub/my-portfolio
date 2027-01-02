@@ -2,21 +2,20 @@ import type { BlogPostContent as BlogPostContentType } from "@/lib/admin/blogpos
 import type * as ListModule from "@/lib/admin/list";
 import type * as Wire from "@/lib/admin/wire";
 import type { BlogPostContent } from "./blogposts";
-import { leftOut as leftOutText, leftOutTyped, saidWhole, typedIn, which as whichText } from "./assistantText";
+import { leftOut as leftOutText, which as whichText } from "./assistantText";
 import { blogPostFromData, checkBlogPost, parseTags, sortBlogPosts } from "./blogposts";
 import { deleteQuestion } from "./list";
 import { dayOfWords } from "./assistantDay";
-import { checkDraftedText, type DraftText } from "./assistantDraft";
+import { draftMarks } from "./assistantDraft";
 import { parseModelText } from "./assistantParse";
 import type { FromEntry, ModelReply } from "./assistantParse";
-import { findTarget, message, notFoundText, nothingText, readGuarded } from "./assistantReader";
+import { findTarget, heardOf, keptLeftOut, message, notFoundText, nothingText, readGuarded, type Heard } from "./assistantReader";
 import type { ReaderContext, ReplyFamily } from "./assistantFamily";
-import type { Heard } from "./assistantListFields";
 import type { MessageReason } from "./assistant";
 import { SUGGEST_FIELDS, suggestedKeys } from "./assistantSuggest";
 import { factQuestion, missingQuestion, pickFrom } from "./assistantQuestion";
 import type { PickState } from "./assistantQuestion";
-import { marksOf, readSubjectFacts, titleMark, type FactRecord, type FactsOf, type ReadFactsResult, type ReplyMarks, type WorkedMark } from "./assistantWorkedOut";
+import { marksOf, readSubjectFacts, suggestedBeside, titleMark, type FactRecord, type FactsOf, type ReadFactsResult, type ReplyMarks } from "./assistantWorkedOut";
 import { backsName, wordFit } from "./assistantWordFit";
 import { isObject, isString, isStringList, nullable, optional, pick, where } from "./wire";
 
@@ -183,12 +182,6 @@ function parse(raw: unknown): Parsed | null {
   return { ...out, leftOut: raw.leftOut ?? [], target: raw.target, set };
 }
 
-// The marks of the drafted texts, or null when one carries a figure or link with no basis.
-function draftMarks(texts: readonly DraftText[], backing: string, heard: Heard): WorkedMark[] | null {
-  const check = checkDraftedText({ texts, from: heard.from, backing, ownerWords: heard.instruction });
-  return check.unbacked.length > 0 ? null : check.worked;
-}
-
 const POST_ORDER = Object.keys(SUGGEST_FIELDS.post);
 
 // The one question for the parts of a post not understood or absent, in the section's field order; null when there are none.
@@ -201,11 +194,6 @@ function askFacts(label: string, read: ReadFactsResult, absent: readonly string[
 
 // The owner reads "address", as the card names that row.
 const askedAs = (key: string): string => (key === "slug" ? "address" : key);
-
-// A value carries the worked mark or "Suggested", never both: a key marked as a whole is not suggested. A mark of one
-// tag or one figure leaves the rest of its value as it is.
-const notWorked = (keys: readonly string[], worked: readonly WorkedMark[]): string[] =>
-  keys.filter((key) => !worked.some((mark) => mark.key === key && mark.value === undefined));
 
 function textsOf(parsed: Parsed): string[] {
   const { target, title, address, excerpt, date, body, tags, leftOut, set } = parsed;
@@ -266,10 +254,9 @@ export function readPostParsed(
       typed: ({ kind, target }) => kind === "post-add" || (target.trim() !== "" && target.length <= 200),
       unclear: UNCLEAR,
       build: (parsed, ctx): PostReply => {
-        const heard: Heard = { instruction: ctx.instruction, today: ctx.today, from: reply.from ?? [], earlier: ctx.earlierFrom ?? [] };
+        const heard = heardOf(ctx, reply.from);
         // A left-out detail the owner did not type is dropped.
-        const named = typedIn(ctx.instruction);
-        const given: Parsed = { ...parsed, leftOut: parsed.leftOut.filter((item) => leftOutTyped([item], named)) };
+        const given: Parsed = { ...parsed, leftOut: keptLeftOut(parsed.leftOut, ctx.instruction) };
         const state = Array.isArray(ctx.candidates) ? { pick: ctx.pick ?? null, candidates: ctx.candidates } : undefined;
         return given.kind === "post-add" ? buildAdd(given, heard) : buildChange(given, records, heard, state);
       },
@@ -277,6 +264,36 @@ export function readPostParsed(
     reply,
     context,
   );
+}
+
+type AddRead = { title: string; excerpt: string; body: string; day: string; impossible: boolean };
+
+function addedContent(parsed: Parsed, given: AddRead, read: ReadFactsResult, today: string): BlogPostContent {
+  const { title, excerpt, body, day, impossible } = given;
+  // An address the owner's words do not give is made from the title.
+  const address = read.suggested.includes("slug") || !isString(read.values.address) ? "" : slugOf(read.values.address);
+  const tags = Array.isArray(read.values.tags) ? read.values.tags.filter(isString) : [];
+  // No date is today's; an impossible typed one stays; any other is the reading's.
+  const date = day === "" ? today : impossible ? day : String(read.values.date);
+  return {
+    title,
+    excerpt,
+    date,
+    slug: address !== "" ? address : slugOf(title),
+    tags: parseTags(tags.join(", ")).join(", "),
+    coverImage: "",
+    coverAlt: "",
+    body,
+    featured: false,
+    status: "Draft",
+  };
+}
+
+// What the card says under an added draft: what is left out, and that the assistant does not publish.
+function addNoteOf(leftOut: readonly string[], instruction: string): string | null {
+  const note = leftOut.length > 0 ? postLeftOut(leftOut) : null;
+  const publishing = /(?<![\p{L}\p{N}])publish(?![\p{L}\p{N}])/iu.test(instruction) ? POST_ASSISTANT_MESSAGES.notPublished : null;
+  return [note, publishing].filter((part): part is string => part !== null).join(" ") || null;
 }
 
 function buildAdd(parsed: Parsed, heard: Heard): PostReply {
@@ -300,39 +317,21 @@ function buildAdd(parsed: Parsed, heard: Heard): PostReply {
   );
   const question = askFacts(title, read, read.absent);
   if (question !== null) return question;
-  // An address the owner's words do not give is made from the title.
-  const unbackedAddress = read.suggested.includes("slug");
-  const address = unbackedAddress || !isString(read.values.address) ? "" : slugOf(read.values.address);
-  const tags = Array.isArray(read.values.tags) ? read.values.tags.filter(isString) : [];
-  // No date is today's; an impossible typed one stays; any other is the reading's.
-  const date = day === "" ? today : impossible ? day : String(read.values.date);
-  const content: BlogPostContent = {
-    title,
-    excerpt,
-    date,
-    slug: address !== "" ? address : slugOf(title),
-    tags: parseTags(tags.join(", ")).join(", "),
-    coverImage: "",
-    coverAlt: "",
-    body,
-    featured: false,
-    status: "Draft",
-  };
+  const content = addedContent(parsed, { title, excerpt, body, day, impossible }, read, today);
   const mark = read.suggested.includes("title") ? titleMark(title, heard) : null;
   const worked = [...read.worked, ...(mark === null ? [] : [mark]), ...drafted];
   // Tags and a given date were judged by the reading above; a blank date is today's.
   const marked = [
     ...suggestedKeys("post", { title, slug: content.slug, excerpt, date: day === "" ? today : undefined, body }, instruction),
     ...read.suggested.filter((key) => key === "tags" || key === "date"),
-    ...(unbackedAddress ? ["slug"] : []),
+    ...(read.suggested.includes("slug") ? ["slug"] : []),
   ];
-  const suggested = notWorked(POST_ORDER.filter((key) => marked.includes(key)), worked);
-  const note = parsed.leftOut.length > 0 ? postLeftOut(parsed.leftOut) : null;
-  const publishing = /(?<![\p{L}\p{N}])publish(?![\p{L}\p{N}])/iu.test(instruction) ? POST_ASSISTANT_MESSAGES.notPublished : null;
-  const addNote = [note, publishing].filter((part): part is string => part !== null).join(" ") || null;
+  const values = { ...content, tags: read.values.tags };
+  const suggested = suggestedBeside(POST_ORDER.filter((key) => marked.includes(key)), worked, values, instruction);
+  const note = addNoteOf(parsed.leftOut, instruction);
   return {
     kind: "post-add",
-    proposal: { content, problems: problemsOf(content), note: addNote, ...(suggested.length > 0 && { suggested }) },
+    proposal: { content, problems: problemsOf(content), note, ...(suggested.length > 0 && { suggested }) },
     ...marksOf(worked),
   };
 }
@@ -355,6 +354,10 @@ function buildChange(parsed: Parsed, records: readonly PostRecord[], heard: Hear
   if (parsed.kind === "post-delete") {
     return { kind: "post-delete", deletion: { entryId: entry.id, before: entry.content } };
   }
+  return buildPostEdit(parsed, entry, heard);
+}
+
+function buildPostEdit(parsed: Parsed, entry: PostEntry, heard: Heard): PostReply {
   const before = entry.content;
   const drafted = draftMarks(
     parsed.set.excerpt === undefined ? [] : [{ key: "excerpt", text: parsed.set.excerpt }],
@@ -380,7 +383,7 @@ function buildChange(parsed: Parsed, records: readonly PostRecord[], heard: Hear
   if (sameContent(before, after)) return message("nothing", POST_ASSISTANT_MESSAGES.nothing);
   const worked = [...read.worked, ...(mark === null ? [] : [mark]), ...drafted];
   const marked = parsed.set.excerpt !== undefined ? suggestedKeys("post", { excerpt: parsed.set.excerpt }, heard.instruction) : [];
-  const suggested = notWorked(marked, worked);
+  const suggested = suggestedBeside(marked, worked, { excerpt: after.excerpt }, heard.instruction);
   const note = parsed.leftOut.length > 0 ? postLeftOut(parsed.leftOut) : null;
   return {
     kind: "post-edit",

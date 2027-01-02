@@ -1,14 +1,13 @@
 import { checkProfile, type ProfileContent, type SocialLink } from "@/lib/admin/profile";
-import type { Heard } from "./assistantListFields";
-import { leftOut as leftOutText, leftOutTyped, normalise, typedIn } from "@/lib/admin/assistantText";
-import { checkDraftedText, type DraftText } from "@/lib/admin/assistantDraft";
-import { message, nothingText, readGuarded } from "@/lib/admin/assistantReader";
+import { leftOut as leftOutText, normalise } from "@/lib/admin/assistantText";
+import { draftMarks, type DraftText } from "@/lib/admin/assistantDraft";
+import { heardOf, keptLeftOut, message, nothingText, readGuarded, type Heard } from "@/lib/admin/assistantReader";
 import type { FromEntry, ModelReply } from "@/lib/admin/assistantParse";
 import type { ReaderContext, ReplyFamily } from "@/lib/admin/assistantFamily";
 import { isObject, isString, isStringList, listOf, nullable, optional, partial, pick, shape, where, type Guard } from "@/lib/admin/wire";
 import { SUGGEST_FIELDS, suggestedKeys, type SuggestValue } from "@/lib/admin/assistantSuggest";
 import { factQuestion } from "@/lib/admin/assistantQuestion";
-import { marksOf, readFacts, type FactsOf, type ReadFactsResult, type ReplyMarks, type WorkedMark } from "@/lib/admin/assistantWorkedOut";
+import { marksOf, readFacts, suggestedBeside, type FactsOf, type ReadFactsResult, type ReplyMarks, type WorkedMark } from "@/lib/admin/assistantWorkedOut";
 
 // Turns the model's reply about the profile into a checked proposal or a plain message.
 // Client-safe: it reads nothing, writes nothing and logs nothing.
@@ -174,14 +173,13 @@ function readSet(set: SetValues, heard: Heard): { set: SetValues; missing: Missi
 }
 
 // The marks of the drafted texts, or null when one carries a figure or link with no basis.
-function draftMarks(set: SetValues, saved: ProfileContent, heard: Heard): WorkedMark[] | null {
+function profileDraftMarks(set: SetValues, saved: ProfileContent, heard: Heard): WorkedMark[] | null {
   const texts: DraftText[] = [
     ...(set.headline === undefined ? [] : [{ key: "headline", text: set.headline }]),
     ...(set.addAbout ?? []).map((text) => ({ key: "addAbout", text })),
   ];
-  const check = checkDraftedText({ texts, from: heard.from, backing: [saved.headline, ...saved.about].join("\n"), ownerWords: heard.instruction });
-  if (check.unbacked.length > 0) return null;
-  return check.worked.map((mark) => (mark.key === "addAbout" ? { ...mark, key: "about" } : mark));
+  const marks = draftMarks(texts, [saved.headline, ...saved.about].join("\n"), heard);
+  return marks === null ? null : marks.map((mark) => (mark.key === "addAbout" ? { ...mark, key: "about" } : mark));
 }
 
 function readEdit(reply: ModelReply, saved: ProfileContent | null, context: ProfileContext): ProfileReply {
@@ -193,10 +191,8 @@ function readEdit(reply: ModelReply, saved: ProfileContent | null, context: Prof
       unclear: message("unclear", M.unclear),
       build: (parsed, ctx): ProfileReply => {
         // A left-out detail the owner did not type is dropped.
-        const named = typedIn(ctx.instruction);
-        const leftOut = (parsed.leftOut ?? []).filter((item) => leftOutTyped([item], named));
-        const heard = { instruction: ctx.instruction, today: ctx.today ?? "", from: reply.from ?? [], earlier: ctx.earlierFrom ?? [] };
-        return buildReply(parsed.set ?? {}, leftOut, saved, heard);
+        const leftOut = keptLeftOut(parsed.leftOut ?? [], ctx.instruction);
+        return buildReply(parsed.set ?? {}, leftOut, saved, heardOf(ctx, reply.from));
       },
     },
     reply,
@@ -204,15 +200,8 @@ function readEdit(reply: ModelReply, saved: ProfileContent | null, context: Prof
   );
 }
 
-function buildReply(given: SetValues, leftOut: readonly string[], saved: ProfileContent | null, heard: Heard): ProfileReply {
-  const M = PROFILE_ASSISTANT_MESSAGES;
-  if (saved === null) return message("not-found", M.noProfile);
-  const drafted = draftMarks(given, saved, heard);
-  if (drafted === null) return message("unclear", M.unclear);
-  const { set, missing, worked } = readSet(given, heard);
-  if (missing.facts.length > 0 || missing.unread.length > 0) {
-    return message("ask", factQuestion("profile", null, missing.unread, missing.facts));
-  }
+// The saved profile with the change put on it, or the message that stops it.
+function applyProfile(set: SetValues, saved: ProfileContent): ProfileContent | ProfileMessage {
   const { headline, addAbout = [], social = [], removeSocial = [] } = set;
   const { name, email, resumeLink } = set;
   const applied: ProfileContent = {
@@ -226,7 +215,9 @@ function buildReply(given: SetValues, leftOut: readonly string[], saved: Profile
   if (resumeLink !== undefined && resumeLink !== null) applied.resumeLink = resumeLink.trim();
   for (const label of removeSocial) {
     const key = normalise(label);
-    if (!applied.socialLinks.some((link) => normalise(link.label) === key)) return message("not-found", M.missing(label));
+    if (!applied.socialLinks.some((link) => normalise(link.label) === key)) {
+      return message("not-found", PROFILE_ASSISTANT_MESSAGES.missing(label));
+    }
     applied.socialLinks = applied.socialLinks.filter((link) => normalise(link.label) !== key);
   }
   for (const link of social) {
@@ -237,6 +228,21 @@ function buildReply(given: SetValues, leftOut: readonly string[], saved: Profile
     else applied.socialLinks.push({ label: link.label.trim(), url });
   }
   for (const paragraph of addAbout) applied.about.push(paragraph.trim());
+  return applied;
+}
+
+function buildReply(given: SetValues, leftOut: readonly string[], saved: ProfileContent | null, heard: Heard): ProfileReply {
+  const M = PROFILE_ASSISTANT_MESSAGES;
+  if (saved === null) return message("not-found", M.noProfile);
+  const drafted = profileDraftMarks(given, saved, heard);
+  if (drafted === null) return message("unclear", M.unclear);
+  const { set, missing, worked } = readSet(given, heard);
+  if (missing.facts.length > 0 || missing.unread.length > 0) {
+    return message("ask", factQuestion("profile", null, missing.unread, missing.facts));
+  }
+  const applied = applyProfile(set, saved);
+  if ("kind" in applied) return applied;
+  const { headline, addAbout = [] } = set;
 
   if (sameProfile(applied, saved)) return message("nothing", M.nothing);
   const problem = firstProblem(applied);
@@ -244,11 +250,12 @@ function buildReply(given: SetValues, leftOut: readonly string[], saved: Profile
   const stated: Record<string, SuggestValue> = {};
   if (headline !== undefined) stated.headline = headline;
   if (addAbout.length > 0) stated.about = addAbout;
-  const suggested = suggestedKeys("profile", stated, heard.instruction);
+  const marks = [...worked, ...drafted];
+  const suggested = suggestedBeside(suggestedKeys("profile", stated, heard.instruction), marks, stated, heard.instruction);
   return {
     kind: "profile-edit",
     edit: { before: saved, after: applied, note: leftOut.length > 0 ? M.leftOut(leftOut) : null, ...(suggested.length > 0 ? { suggested } : {}) },
-    ...marksOf([...worked, ...drafted]),
+    ...marksOf(marks),
   };
 }
 

@@ -2,12 +2,13 @@
 
 import type { AddResult, DeleteResult, EditResult } from "@/lib/admin/assistantApproveCore";
 import type { LinkRow, TaskDeletion, TaskEdit, TaskState } from "@/lib/admin/assistantTaskState";
+import type { ReplyMarks } from "@/lib/admin/assistantWorkedOut";
 import { formatDay } from "@/lib/admin/calendar";
 import { REPEAT_LABELS } from "@/lib/admin/taskRepeat";
 import { tagKey } from "@/lib/admin/taskTags";
 import { PRIORITY_LABELS } from "@/lib/admin/tasks";
 import type { TaskPriority } from "@/lib/admin/tasks";
-import { Changed, Field, Rows, changeOutcome } from "./AssistantCardParts";
+import { Changed, Field, Rows, changeOutcome, markOf } from "./AssistantCardParts";
 import type { ChangeCardSpec } from "./AssistantCardParts";
 import styles from "./panel.module.css";
 
@@ -17,7 +18,8 @@ function linkText(link: LinkRow): string {
   return `${link.kind === "note" ? "Note" : "Post"}: ${link.title}`;
 }
 
-type FieldRow = { label: string; before: string; after: string; changed: boolean };
+// key is the row's name in the reply's marks and suggestions.
+type FieldRow = { key: string; label: string; before: string; after: string; changed: boolean };
 
 function sameList<T>(a: T[], b: T[], same: (x: T, y: T) => boolean): boolean {
   return a.length === b.length && a.every((item, index) => same(item, b[index]));
@@ -41,26 +43,28 @@ function fields(edit: TaskEdit): FieldRow[] {
   const checklist = (state: TaskState): string => (state.checklist.length === 0 ? "empty" : state.checklist.join("; "));
   const links = (state: TaskState): string => (state.links.length === 0 ? "none" : state.links.map(linkText).join("; "));
   return [
-    { label: "Title", before: before.title, after: after.title, changed: before.title !== after.title },
-    { label: "Description", before: orEmpty(before.description), after: orEmpty(after.description), changed: before.description !== after.description },
-    { label: "Priority", before: PRIORITY_LABELS[before.priority], after: PRIORITY_LABELS[after.priority], changed: before.priority !== after.priority },
-    { label: "Due date", before: day(before.dueDate), after: day(after.dueDate), changed: before.dueDate !== after.dueDate },
-    { label: "Points", before: points(before.points), after: points(after.points), changed: before.points !== after.points },
+    { key: "title", label: "Title", before: before.title, after: after.title, changed: before.title !== after.title },
+    { key: "description", label: "Description", before: orEmpty(before.description), after: orEmpty(after.description), changed: before.description !== after.description },
+    { key: "priority", label: "Priority", before: PRIORITY_LABELS[before.priority], after: PRIORITY_LABELS[after.priority], changed: before.priority !== after.priority },
+    { key: "dueDate", label: "Due date", before: day(before.dueDate), after: day(after.dueDate), changed: before.dueDate !== after.dueDate },
+    { key: "points", label: "Points", before: points(before.points), after: points(after.points), changed: before.points !== after.points },
     {
+      key: "tags",
       label: "Tags",
       before: tags(before, false),
       after: tags(after, true),
       changed: !sameList(before.tags, after.tags, (x, y) => tagKey(x) === tagKey(y)),
     },
     {
+      key: "checklist",
       label: "Checklist",
       before: checklist(before),
       after: checklist(after),
       changed: !sameList(before.checklist, after.checklist, (x, y) => x === y),
     },
-    { label: "Sprint", before: before.sprint ?? "none", after: after.sprint ?? "none", changed: before.sprint !== after.sprint },
-    { label: "Links", before: links(before), after: links(after), changed: !sameList(before.links, after.links, sameLink) },
-    { label: "Repeats", before: REPEAT_LABELS[before.repeats], after: REPEAT_LABELS[after.repeats], changed: before.repeats !== after.repeats },
+    { key: "sprint", label: "Sprint", before: before.sprint ?? "none", after: after.sprint ?? "none", changed: before.sprint !== after.sprint },
+    { key: "links", label: "Links", before: links(before), after: links(after), changed: !sameList(before.links, after.links, sameLink) },
+    { key: "repeats", label: "Repeats", before: REPEAT_LABELS[before.repeats], after: REPEAT_LABELS[after.repeats], changed: before.repeats !== after.repeats },
   ];
 }
 
@@ -80,20 +84,27 @@ export function proposalSpec(
   more: boolean,
   save: (proposal: ProposalView) => Promise<AddResult>,
   messages: { added: string; partial: string; notSaved: string; more: string },
+  marks?: ReplyMarks,
 ): ChangeCardSpec {
-  const rows: Array<{ label: string; value: React.ReactNode; suggested?: boolean }> = [];
-  const marked = (key: string): boolean => proposal.suggested?.includes(key) === true;
-  if (proposal.dueDate !== null) rows.push({ label: "Due date", value: formatDay(proposal.dueDate), suggested: marked("dueDate") });
-  if (proposal.priority !== null) rows.push({ label: "Priority", value: PRIORITY_LABELS[proposal.priority], suggested: marked("priority") });
-  if (proposal.points !== null) rows.push({ label: "Points", value: String(proposal.points), suggested: marked("points") });
+  const rows: Array<{ label: string; value: React.ReactNode; suggested?: boolean; worked?: string[] }> = [];
+  const marked = (key: string): { suggested: boolean; worked: string[] } => ({
+    suggested: proposal.suggested?.includes(key) === true,
+    worked: markOf(marks, key),
+  });
+  // The card's heading is the title; it has a row of its own only when there is something to say about it.
+  const title = marked("title");
+  if (title.suggested || title.worked.length > 0) rows.push({ label: "Title", value: proposal.title, ...title });
+  if (proposal.dueDate !== null) rows.push({ label: "Due date", value: formatDay(proposal.dueDate), ...marked("dueDate") });
+  if (proposal.priority !== null) rows.push({ label: "Priority", value: PRIORITY_LABELS[proposal.priority], ...marked("priority") });
+  if (proposal.points !== null) rows.push({ label: "Points", value: String(proposal.points), ...marked("points") });
   if (proposal.tags.length > 0) {
-    rows.push({ label: "Tags", value: proposal.tags.map((tag) => (tag.isNew ? `${tag.name} (new)` : tag.name)).join(", "), suggested: marked("tags") });
+    rows.push({ label: "Tags", value: proposal.tags.map((tag) => (tag.isNew ? `${tag.name} (new)` : tag.name)).join(", "), ...marked("tags") });
   }
-  if (proposal.description !== "") rows.push({ label: "Description", value: proposal.description, suggested: marked("description") });
+  if (proposal.description !== "") rows.push({ label: "Description", value: proposal.description, ...marked("description") });
   if (proposal.checklist.length > 0) {
     rows.push({
       label: "Checklist",
-      suggested: marked("checklist"),
+      ...marked("checklist"),
       value: (
         <ul className={styles.assistantChecklist}>
           {proposal.checklist.map((item, index) => (
@@ -129,13 +140,20 @@ export function taskEditSpec(
   edit: TaskEdit,
   save: (edit: TaskEdit) => Promise<EditResult>,
   messages: { saved: string; partial: string; changed: string; gone: string; notSaved: string; rejected: string },
+  marks?: ReplyMarks,
 ): ChangeCardSpec {
   return {
     label: "Proposed change",
     title: `Change to the task "${edit.before.title}"`,
     body: fields(edit).map((field) => (
       <Field key={field.label} name={field.label}>
-        <Changed before={field.before} after={field.after} changed={field.changed} />
+        <Changed
+          before={field.before}
+          after={field.after}
+          changed={field.changed}
+          suggested={edit.suggested?.includes(field.key) === true}
+          worked={markOf(marks, field.key)}
+        />
       </Field>
     )),
     declined: { state: "rejected", say: messages.rejected },

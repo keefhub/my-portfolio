@@ -767,7 +767,7 @@ test("E2E-ACC-20: the model's instruction text names every reply kind and every 
   expect(end).toBeGreaterThan(start);
   const text = answer.slice(start, end);
 
-  const kinds = [...new Set([...ASSISTANT_FAMILIES.flatMap((family) => family.kinds), ...TASK_KINDS])];
+  const kinds = [...new Set([...ASSISTANT_FAMILIES.flatMap((family) => Object.keys((family as unknown as { facts: object }).facts)), ...TASK_KINDS])];
   expect(kinds.length).toBeGreaterThan(10);
   for (const kind of kinds) expect(text, "kind " + kind).toContain('\\"kind\\":\\"' + kind + '\\"');
   expect(LIST_SECTIONS.length).toBeGreaterThan(0);

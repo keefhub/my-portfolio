@@ -1,7 +1,7 @@
 import { checkProfile, type ProfileContent, type SocialLink } from "@/lib/admin/profile";
-import { leftOut as leftOutText, normalise } from "@/lib/admin/assistantText";
+import { leftOut as leftOutText, leftOutTyped, normalise, typedIn } from "@/lib/admin/assistantText";
 import { checkDraftedText, type DraftText } from "@/lib/admin/assistantDraft";
-import { message, nothingText, readGuarded, typedChecks } from "@/lib/admin/assistantReader";
+import { message, nothingText, readGuarded } from "@/lib/admin/assistantReader";
 import type { FromEntry, ModelReply } from "@/lib/admin/assistantParse";
 import type { ReaderContext, ReplyFamily } from "@/lib/admin/assistantFamily";
 import { isObject, isString, isStringList, listOf, nullable, optional, partial, pick, shape, where, type Guard } from "@/lib/admin/wire";
@@ -46,8 +46,6 @@ export const PROFILE_ASSISTANT_MESSAGES = {
     `${label === "" ? "A social link" : `The link "${label}"`} is not a full web address starting with "https://". Nothing was changed.`,
   leftOut: profileLeftOut,
 };
-
-const profileKinds: readonly string[] = ["profile-edit", "profile-photo", "profile-delete"];
 
 function sameLinks(a: readonly SocialLink[], b: readonly SocialLink[]): boolean {
   return a.length === b.length && a.every((link, i) => link.label === b[i].label && link.url === b[i].url);
@@ -194,8 +192,8 @@ function readEdit(reply: ModelReply, saved: ProfileContent | null, context: Omit
       unclear: message("unclear", M.unclear),
       build: (parsed, ctx): ProfileReply => {
         // A left-out detail the owner did not type is dropped.
-        const typed = typedChecks(ctx.instruction, "lenient");
-        const leftOut = (parsed.leftOut ?? []).filter((item) => typed.leftOut([item]));
+        const named = typedIn(ctx.instruction);
+        const leftOut = (parsed.leftOut ?? []).filter((item) => leftOutTyped([item], named));
         return buildReply(parsed.set ?? {}, leftOut, saved, { ...ctx, from: reply.from ?? [] });
       },
     },
@@ -265,7 +263,6 @@ export function readProfileReply(
 
 // The saved profile is read only for a change; a failed read is not an unclear reply.
 export const profileFamily: ReplyFamily<ProfileReply> = {
-  kinds: profileKinds,
   // A reply cut off before its end is still read as a profile change.
   cutOffKinds: ["profile-edit"],
   facts: { "profile-edit": PROFILE_FACTS, "profile-photo": {}, "profile-delete": {} },

@@ -31,9 +31,9 @@ type CardReply = Exclude<AssistantClientReply, { kind: "message" }>;
 function specOf(reply: CardReply): ChangeCardSpec {
   switch (reply.kind) {
     case "proposal":
-      return proposalSpec(reply.proposal, reply.more, approveTaskProposal, ASSISTANT_MESSAGES);
+      return proposalSpec(reply.proposal, reply.more, approveTaskProposal, ASSISTANT_MESSAGES, reply.marks);
     case "edit":
-      return taskEditSpec(reply.edit, approveTaskEdit, EDIT_MESSAGES);
+      return taskEditSpec(reply.edit, approveTaskEdit, EDIT_MESSAGES, reply.marks);
     case "delete":
       return taskDeleteSpec(reply.deletion, confirmTaskDelete, EDIT_MESSAGES);
     case "list-add":

@@ -1,4 +1,4 @@
-import { leftOut as leftOutText, which as whichText } from "@/lib/admin/assistantText";
+import { leftOut as leftOutText, leftOutTyped, typedIn, which as whichText } from "@/lib/admin/assistantText";
 import { deleteQuestion } from "@/lib/admin/list";
 import {
   LIST_SECTIONS,
@@ -22,16 +22,16 @@ import {
   type Heard,
 } from "@/lib/admin/assistantListFields";
 import { kindSection, listKinds, namedByKind, parsedReply, type ParsedListReply } from "@/lib/admin/assistantListKinds";
-import { findTarget, notFoundText, nothingText, readGuardedAsync, typedChecks, type Found } from "@/lib/admin/assistantReader";
+import { findTarget, notFoundText, nothingText, readGuardedAsync, type Found } from "@/lib/admin/assistantReader";
 import type { FromEntry, ModelReply } from "@/lib/admin/assistantParse";
-import { marksOf, type ReadFactsResult, type ReplyMarks, type WorkedMark } from "@/lib/admin/assistantWorkedOut";
+import { marksOf, type FactRecord, type ReadFactsResult, type ReplyMarks, type WorkedMark } from "@/lib/admin/assistantWorkedOut";
 import type { ReaderContext, RecordLoaders, ReplyFamily } from "@/lib/admin/assistantFamily";
 import { factQuestion, missingQuestion, pickFrom } from "@/lib/admin/assistantQuestion";
 import type { PickState } from "@/lib/admin/assistantQuestion";
 import { isString } from "@/lib/admin/wire";
 import { SUGGEST_FIELDS, missingFacts, suggestedKeys } from "@/lib/admin/assistantSuggest";
 import type { SuggestSubject, SuggestValue } from "@/lib/admin/assistantSuggest";
-import { DEFAULT_LIST_UNCLEAR } from "@/lib/admin/assistantSectionKit";
+import { DEFAULT_LIST_UNCLEAR, fieldKeys } from "@/lib/admin/assistantSectionKit";
 import type { ListProblems, ResolveResult, SectionLoaders } from "@/lib/admin/assistantSectionKit";
 
 // Turns the model's reply about one experience entry, project, tech stack category or certification into a checked
@@ -298,8 +298,27 @@ const MANY = LIST_SECTIONS.flatMap((section) => {
 // The kinds the sections name their changes with.
 const modelKinds = LIST_SECTIONS.flatMap((section) => sectionOf(section).modelKinds ?? []);
 
+// How each key of one list kind is read: a section's own kinds by its fields, the generic ones by those of every section
+// the reply may name, and a request about more than one entry holds nothing.
+function kindFacts(kind: string): FactRecord {
+  const own = kindSection(kind);
+  const sections = own === null ? NAMED_SECTIONS : [own];
+  const on = (half: "add" | "set"): FactRecord =>
+    Object.fromEntries(
+      sections.flatMap((section) =>
+        sectionOf(section).fields.flatMap((field) => fieldKeys([field], half).map((key) => [key, field.fact])),
+      ),
+    );
+  const parsed = parsedReply({ kind })?.body.kind;
+  if (parsed === "list-add") return on("add");
+  return parsed === "list-edit" ? { target: "target", set: on("set") } : { target: "target" };
+}
+
 export const listFamily: ReplyFamily<ListReply> = {
-  kinds: [...listKinds, ...MANY.map((many) => many.kind)],
+  facts: Object.fromEntries([
+    ...listKinds.map((kind): [string, FactRecord] => [kind, kindFacts(kind)]),
+    ...MANY.map((many): [string, FactRecord] => [many.kind, {}]),
+  ]),
   cutOffKinds: modelKinds.flatMap((kinds) =>
     kinds.cutOff === true ? [kinds.add, kinds.edit, kinds.delete, ...(kinds.many === undefined ? [] : [kinds.many.kind])] : [],
   ),
@@ -348,8 +367,8 @@ export async function readListReply(
       build: async ({ section, ...given }, ctx): Promise<ListReply> => {
         const heard: Heard = { instruction: ctx.instruction, today: ctx.today, from, earlier: ctx.earlierFrom ?? [] };
         // A left-out detail the owner did not type is dropped, and the target is the owner's own words or quoted ones.
-        const typed = typedChecks(ctx.instruction, sectionOf(section).rules.typing);
-        let parts: Parts = { ...given, leftOut: given.leftOut.filter((item) => typed.leftOut([item])) };
+        const named = typedIn(ctx.instruction);
+        let parts: Parts = { ...given, leftOut: given.leftOut.filter((item) => leftOutTyped([item], named)) };
         if (parts.target !== null) {
           const target = readTarget(section, parts.target, heard);
           if (target === null) return { kind: "message", reason: "ask", text: missingQuestion(sectionOf(section).noun, null, ["name"]) };

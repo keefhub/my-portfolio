@@ -227,7 +227,6 @@ async function readSpending(reply: ModelReply, ctx: ReaderContext): Promise<Mone
 }
 
 export const moneyFamily: ReplyFamily<MoneyReply> = {
-  kinds: ["income-set", "spend-set"],
   cutOffKinds: ["income-set", "spend-set"],
   facts: { "income-set": INCOME_FACTS, "spend-set": SPEND_FACTS },
   async read(reply, ctx: ReaderContext) {

@@ -202,7 +202,6 @@ async function answer(reply: Parameters<ReplyFamily<AnswerReply>["read"]>[0], ct
 }
 
 export const answerFamily: ReplyFamily<AnswerReply> = {
-  kinds: [ANSWER_KIND],
   cutOffKinds: [],
   facts: { [ANSWER_KIND]: ANSWER_FACTS },
   async read(reply, ctx) {

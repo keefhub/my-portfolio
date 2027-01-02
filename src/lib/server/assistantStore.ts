@@ -35,10 +35,11 @@ const WEEKDAY_NAMES = ["Sunday", ...WEEKDAYS.map((name) => name.charAt(0).toUppe
 const families: readonly ReplyFamily<AssistantResult>[] = ASSISTANT_FAMILIES;
 const table = new Map<string, ReplyFamily<AssistantResult>>();
 function claim(family: ReplyFamily<AssistantResult>): void {
+  const kinds = Object.keys(family.facts);
   for (const kind of family.cutOffKinds) {
-    if (!family.kinds.includes(kind)) throw new Error(`The kind ${kind} is read when cut off but not claimed.`);
+    if (!kinds.includes(kind)) throw new Error(`The kind ${kind} is read when cut off but not claimed.`);
   }
-  for (const kind of family.kinds) {
+  for (const kind of kinds) {
     if (table.has(kind)) throw new Error(`The kind ${kind} is claimed twice.`);
     table.set(kind, family);
   }

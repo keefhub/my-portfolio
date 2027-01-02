@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type Locator } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { formatDay } from "../src/lib/admin/calendar";
 
 test.describe.configure({ mode: "default" });
 
@@ -980,4 +981,170 @@ test("E2E-29: a mistyped word in a new study note title is corrected and marked"
   expect.soft(same.kind, JSON.stringify(same)).toBe("note-delete");
   expect.soft(same.deletion?.before).toMatchObject({ title: "Ports", course: "Networking" });
   expect.soft(await listOf(request, notes)).toEqual(together);
+});
+
+const TASKS = "/api/admin/tasks/";
+const DENTIST = "Book dentist appointment";
+
+async function addDentist(request: APIRequestContext): Promise<void> {
+  const columns = (await send(request, "GET", "/api/admin/tasks/columns/")).json as { columns: { id: string }[] };
+  const made = await send(request, "POST", TASKS, {
+    columnId: columns.columns[0].id,
+    title: DENTIST,
+    description: "",
+    priority: "medium",
+    dueDate: "2027-01-20",
+  });
+  expect(made.status).toBe(200);
+}
+
+const dueDates = async (request: APIRequestContext): Promise<(string | null)[]> =>
+  ((await send(request, "GET", TASKS)).json as { tasks: { dueDate: string | null }[] }).tasks.map((task) => task.dueDate);
+
+test("E2E-30: a due date in everyday wording is shown with its mark and saved only on Approve", async ({ browser, request }) => {
+  reset();
+  await addDentist(request);
+  fs.writeFileSync(
+    path.join(ANSWER_DIR, "assistant-reply"),
+    JSON.stringify({ kind: "edit", name: DENTIST, set: { due: "tomorrow" } }),
+  );
+  const { page, close } = await ownerPage(browser);
+  await page.getByRole("textbox", { name: "Instruction" }).fill(`move the due date of ${DENTIST} to tomorrow`);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const card = page.getByRole("group", { name: "Proposed change", exact: true });
+  await expect(card).toBeVisible();
+  await expect(field(card, "Due date")).toContainText(formatDay("2027-01-16"));
+  await expect(field(card, "Due date")).toContainText('Worked out from "tomorrow"');
+  await expect(field(card, "Due date")).not.toContainText("Suggested");
+  expect(await dueDates(request)).toEqual(["2027-01-20"]);
+  await card.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(page.getByRole("log", { name: "Assistant chat" })).toContainText("Task saved.");
+  expect(await dueDates(request)).toEqual(["2027-01-16"]);
+  await close();
+
+  // A priority or points value the owner typed is never "Suggested" in a change.
+  const schoolTask = "Reply to high school";
+  const columns = (await send(request, "GET", "/api/admin/tasks/columns/")).json as { columns: { id: string }[] };
+  const school = { columnId: columns.columns[0].id, title: schoolTask, description: "", priority: "medium", dueDate: null };
+  expect((await send(request, "POST", TASKS, school)).status).toBe(200);
+  const typedValues: [string, string, Record<string, unknown>, string, boolean][] = [
+    [`change the priority of ${DENTIST} to high`, DENTIST, { priority: "high" }, "priority", false],
+    [`set the priority for ${DENTIST} to high.`, DENTIST, { priority: "high" }, "priority", false],
+    [`change the priority of ${DENTIST} to high and make it due tomorrow`, DENTIST, { priority: "high", due: "tomorrow" }, "priority", false],
+    [`set the points of ${DENTIST} to 3`, DENTIST, { points: 3 }, "points", false],
+    ["book dentist appointment should be high priority", DENTIST, { priority: "high" }, "priority", false],
+    [`change the priority of ${schoolTask} to low`, schoolTask, { priority: "low" }, "priority", false],
+    // "high" is part of the task's name here, not the value the owner asked for.
+    [`change the priority of ${schoolTask} to low`, schoolTask, { priority: "high" }, "priority", true],
+  ];
+  for (const [instruction, name, set, key, suggested] of typedValues) {
+    const reply = await assist(request, instruction, { kind: "edit", name, set });
+    const label = `${instruction} -> ${JSON.stringify(set)}: ${JSON.stringify(reply)}`;
+    expect.soft(reply.kind, label).toBe("edit");
+    expect.soft(reply.edit?.after, label).toMatchObject(key === "points" ? { points: set.points } : { priority: set.priority });
+    expect.soft((reply.edit?.suggested ?? []).includes(key), label).toBe(suggested);
+  }
+});
+
+test("E2E-31: a due date that cannot be understood is quoted and asked about", async ({ request }) => {
+  reset();
+  await addDentist(request);
+  const before = await listOf(request, TASKS);
+  const reply = await assist(request, `make ${DENTIST} due sometime soon`, {
+    kind: "edit",
+    name: DENTIST,
+    set: { due: "sometime soon" },
+  });
+  expect(reply).toEqual(asks(`"sometime soon" was not understood. What is the due date of the task "${DENTIST}"?`));
+  expect(await listOf(request, TASKS)).toEqual(before);
+
+  // A new tag, a sprint or a link title the owner never said is asked about, not used.
+  for (const title of ["Binary trees", "Heaps"]) {
+    const note = { title, course: "COMP101", text: `Body of ${title}` };
+    expect((await send(request, "POST", "/api/admin/study-notes/", { note })).status).toBe(200);
+  }
+  const sprint = { name: "Sprint 3", startDate: "2027-01-11", endDate: "2027-01-24" };
+  expect((await send(request, "POST", "/api/admin/tasks/sprints/", sprint)).status).toBe(200);
+  const change = (instruction: string, extra: Record<string, unknown>): Promise<Marked> =>
+    assist(request, instruction, { kind: "edit", name: DENTIST, ...extra });
+  const noteQuestion = asks("What is the name of this note?");
+
+  const tag = await change(`tag ${DENTIST}`, { addTags: ["health"] });
+  expect.soft(tag).toEqual(asks(`What is the tag of the task "${DENTIST}"?`));
+  const planned = await change(`plan ${DENTIST}`, { set: { sprint: "Sprint 3" } });
+  expect.soft(planned).toEqual(asks("What is the name of this sprint?"));
+  const linked = await change(`add a link to ${DENTIST}`, { addLinks: [{ kind: "note", title: "Heaps" }] });
+  expect.soft(linked).toEqual(noteQuestion);
+
+  // Quoted words stand in for one link only: theirs by "value", or the only link asked for.
+  const both = [
+    { kind: "note", title: "Binary trees" },
+    { kind: "note", title: "Heaps" },
+  ];
+  for (const entry of [
+    { field: "addLinks", words: "Binary trees" },
+    { field: "addLinks", words: "Binary trees", value: "Binary trees" },
+  ]) {
+    const two = await change(`link Binary trees to ${DENTIST}`, { addLinks: both, from: [entry] });
+    expect.soft(two, JSON.stringify(entry)).toEqual(noteQuestion);
+  }
+  expect(await listOf(request, TASKS)).toEqual(before);
+});
+
+test("E2E-32: the old typed-word checks are named nowhere but their own modules", async () => {
+  const walk = (dir: string): string[] =>
+    fs
+      .readdirSync(dir, { withFileTypes: true })
+      .flatMap((entry) => (entry.isDirectory() ? walk(path.join(dir, entry.name)) : [path.join(dir, entry.name)]));
+  const files = walk(path.join(process.cwd(), "src")).filter((file) => /\.(tsx?|jsx?|mjs|css)$/.test(file));
+  const texts = files.map((file) => ({ name: path.basename(file), text: fs.readFileSync(file, "utf8") }));
+  expect(texts.map((file) => file.name)).toEqual(expect.arrayContaining(["assistantText.ts", "assistantDraft.ts"]));
+
+  const holding = (pattern: RegExp): string[] => texts.filter((file) => pattern.test(file.text)).map((file) => file.name);
+  const old = holding(/\b(?:typedChecks|typedInLenient|typedExactly|numberTokens|CURRENT_WORDS|FieldRole)\b/);
+  expect(old.filter((name) => name !== "assistantText.ts" && name !== "assistantWorkedOut.ts")).toEqual([]);
+  expect(holding(/\b(?:proseSafe|proseTyped|figuresTyped|newTextTyped)\b/)).toEqual([]);
+  expect(holding(/https\?:/).filter((name) => name.startsWith("assistant"))).toEqual(["assistantDraft.ts"]);
+});
+
+test("E2E-33 [guard]: a signed-out or other account is refused before anything is sent or stored", async ({ request }) => {
+  reset();
+  await addCard(request, "DBS Altitude");
+  fs.writeFileSync(
+    path.join(ANSWER_DIR, "assistant-reply"),
+    JSON.stringify({ kind: "spend-set", source: "DBS", month: "last month", amount: 1200, currency: null }),
+  );
+  const before = fs.readFileSync(DB_FILE, "utf8");
+  const data = { instruction: "I spent 1.2k on DBS last month" };
+  const signedOut = await request.fetch(ROUTE, { method: "POST", data, maxRedirects: 0 });
+  expect(signedOut.status()).toBe(401);
+  expect(await signedOut.json()).toEqual({ error: "not-signed-in" });
+
+  const other = { sub: "other-1", email: "someone-else@example.test", name: "Other", emailVerified: true };
+  const token = await encode({ token: other, secret: setting("AUTH_SECRET"), salt: SESSION_COOKIE, maxAge: 3600 });
+  const notOwner = await request.fetch(ROUTE, {
+    method: "POST",
+    headers: { cookie: `${SESSION_COOKIE}=${token}` },
+    data,
+    maxRedirects: 0,
+  });
+  expect(notOwner.status()).toBe(403);
+  expect(await notOwner.json()).toEqual({ error: "not-allowed" });
+
+  expect(fs.existsSync(path.join(ANSWER_DIR, "received.jsonl"))).toBe(false);
+  expect(fs.readFileSync(DB_FILE, "utf8")).toBe(before);
+});
+
+test("E2E-34: a weekday is worked out and marked, and a title the owner did not write is suggested", async ({ request }) => {
+  reset();
+  const reply = (await assist(request, "add a task to call the bank on friday, worded by you", {
+    kind: "task",
+    title: "Phone the bank",
+    due: "friday",
+  })) as Marked & { proposal?: { title: string; dueDate: string | null; suggested?: string[] } };
+  expect(reply.kind, JSON.stringify(reply)).toBe("proposal");
+  expect(reply.proposal).toMatchObject({ title: "Phone the bank", dueDate: "2027-01-22" });
+  expect(reply.marks?.worked).toEqual([{ key: "dueDate", words: "friday" }]);
+  expect(reply.proposal?.suggested ?? []).toContain("title");
+  expect(reply.proposal?.suggested ?? []).not.toContain("dueDate");
 });

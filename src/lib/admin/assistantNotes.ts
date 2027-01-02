@@ -1,6 +1,6 @@
 import type { NoteContent, NoteSummary } from "./notes";
-import { joinWith, leftOut as leftOutText, normalise, saidWhole, which as whichText } from "./assistantText";
-import { findTarget, message, notFoundText, nothingText, readGuardedAsync, typedChecks } from "./assistantReader";
+import { joinWith, leftOut as leftOutText, leftOutTyped, normalise, saidWhole, typedIn, which as whichText } from "./assistantText";
+import { findTarget, message, notFoundText, nothingText, readGuardedAsync } from "./assistantReader";
 import type { ReaderContext, ReplyFamily } from "./assistantFamily";
 import { checkDraftedText } from "./assistantDraft";
 import type { Heard } from "./assistantListFields";
@@ -326,7 +326,6 @@ function findMainTopic(
 
 // The notes' titles are read for every note reply; a failed read is not an unclear reply.
 export const noteFamily: ReplyFamily<NoteReply> = {
-  kinds: noteKinds,
   cutOffKinds: noteKinds,
   facts: { "note-add": ADD_FACTS, "note-edit": EDIT_FACTS, "note-delete": DELETE_FACTS },
   async read(reply, ctx: ReaderContext) {
@@ -354,8 +353,8 @@ export function readNoteReply(
       build: (parsed, ctx): Promise<NoteReply> => {
         const heard: Heard = { instruction: ctx.instruction, today: ctx.today ?? "", from: reply.from ?? [], earlier: ctx.earlierFrom ?? [] };
         // A left-out detail the owner did not type is dropped.
-        const typed = typedChecks(ctx.instruction, "strict");
-        const given: Parsed = { ...parsed, leftOut: parsed.leftOut.filter((item) => typed.leftOut([item])) };
+        const named = typedIn(ctx.instruction);
+        const given: Parsed = { ...parsed, leftOut: parsed.leftOut.filter((item) => leftOutTyped([item], named)) };
         const state = Array.isArray(ctx.candidates) ? { pick: ctx.pick ?? null, candidates: ctx.candidates } : undefined;
         return buildReply(given, notes, ctx.readNoteForAssistant, heard, state);
       },

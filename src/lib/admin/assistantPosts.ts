@@ -2,14 +2,14 @@ import type { BlogPostContent as BlogPostContentType } from "@/lib/admin/blogpos
 import type * as ListModule from "@/lib/admin/list";
 import type * as Wire from "@/lib/admin/wire";
 import type { BlogPostContent } from "./blogposts";
-import { leftOut as leftOutText, saidWhole, typedExactly, which as whichText } from "./assistantText";
+import { leftOut as leftOutText, leftOutTyped, saidWhole, typedIn, which as whichText } from "./assistantText";
 import { blogPostFromData, checkBlogPost, parseTags, sortBlogPosts } from "./blogposts";
 import { deleteQuestion } from "./list";
 import { WEEKDAYS, dayOfWords } from "./assistantDay";
 import { checkDraftedText, type DraftText } from "./assistantDraft";
 import { parseModelText } from "./assistantParse";
 import type { FromEntry, ModelReply } from "./assistantParse";
-import { findTarget, message, notFoundText, nothingText, readGuarded, typedChecks } from "./assistantReader";
+import { findTarget, message, notFoundText, nothingText, readGuarded } from "./assistantReader";
 import type { ReaderContext, ReplyFamily } from "./assistantFamily";
 import type { Heard } from "./assistantListFields";
 import type { MessageReason } from "./assistant";
@@ -277,7 +277,6 @@ export function readPostReply(
 
 // The records are read only for a change or a delete of a saved post; a failed read is not an unclear reply.
 export const postFamily: ReplyFamily<PostReply> = {
-  kinds: postKinds,
   cutOffKinds: postKinds,
   facts: { "post-add": ADD_FACTS, "post-edit": EDIT_FACTS, "post-delete": TARGETED_FACTS, "post-publish": {} },
   async read(reply, ctx: ReaderContext) {
@@ -302,8 +301,8 @@ export function readPostParsed(
       build: (parsed, ctx): PostReply => {
         const heard: Heard = { instruction: ctx.instruction, today: ctx.today, from: reply.from ?? [], earlier: ctx.earlierFrom ?? [] };
         // A left-out detail the owner did not type is dropped.
-        const typed = typedChecks(ctx.instruction, "strict");
-        const given: Parsed = { ...parsed, leftOut: parsed.leftOut.filter((item) => typed.leftOut([item])) };
+        const named = typedIn(ctx.instruction);
+        const given: Parsed = { ...parsed, leftOut: parsed.leftOut.filter((item) => leftOutTyped([item], named)) };
         const state = Array.isArray(ctx.candidates) ? { pick: ctx.pick ?? null, candidates: ctx.candidates } : undefined;
         return given.kind === "post-add" ? buildAdd(given, heard) : buildChange(given, records, heard, state);
       },
@@ -326,7 +325,7 @@ function buildAdd(parsed: Parsed, heard: Heard): PostReply {
   if (drafted === null) return UNCLEAR;
   const day = (parsed.date ?? "").trim();
   // A typed date that is no real day stays, so the proposal shows the section's own problem with it.
-  const impossible = DAY_SHAPE.test(day) && typedExactly(instruction)(day) && dayOfWords(day, today) === null;
+  const impossible = DAY_SHAPE.test(day) && instruction.includes(day) && dayOfWords(day, today) === null;
   const read = factsRead(
     ADD_FACTS,
     { title, address: parsed.address?.trim() ?? null, excerpt, tags: parsed.tags, date: impossible ? undefined : parsed.date, body },

@@ -1,7 +1,7 @@
 import type { ModelReply } from "./assistantParse";
-import { hasForeignEmoji, hasForeignPictographOrMark, leftOutTyped, normalise as normaliseText, targetTyped, typedExactly, typedIn, typedInLenient } from "./assistantText";
+import { hasForeignEmoji, hasForeignPictographOrMark, normalise as normaliseText } from "./assistantText";
 
-// The steps every model-reply reader shares: the emoji check, the typed-in checks, finding the stored record a reply names,
+// The steps every model-reply reader shares: the emoji check, a reader's own check of what was typed, finding the stored record a reply names,
 // the not-found and nothing-changed words and the safety net around a reader. Relative imports only, so plain Node can
 // load the readers that use it.
 
@@ -73,24 +73,6 @@ export async function readGuardedAsync<C extends { instruction: string }, P, R>(
   } catch {
     return guard.unclear;
   }
-}
-
-export type TypedChecks = {
-  named: (value: string) => boolean;
-  exact: (value: string) => boolean;
-  target: (value: string) => boolean;
-  leftOut: (items: readonly string[]) => boolean;
-};
-
-// The typed-in checks of one instruction. Strict: a name that reads as nothing counts only when blank; lenient: it counts as typed.
-export function typedChecks(instruction: string, mode: "strict" | "lenient"): TypedChecks {
-  const named = mode === "strict" ? typedIn(instruction) : typedInLenient(instruction);
-  return {
-    named,
-    exact: typedExactly(instruction),
-    target: (value) => targetTyped(value, named),
-    leftOut: (items) => leftOutTyped(items, named),
-  };
 }
 
 export type Matcher<T> = { equal: (item: T) => boolean; contains: (item: T) => boolean };

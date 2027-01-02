@@ -1,5 +1,5 @@
 import { MONTH_NAMES, SUBSCRIPTION_CURRENCIES, SUBSCRIPTION_FIELDS, checkDraft, periodText, subscriptionKey, subscriptionProblemMessage } from "@/lib/admin/subscriptions";
-import { typedInLenient } from "@/lib/admin/assistantText";
+import { typedIn } from "@/lib/admin/assistantText";
 import { subscriptionApprove, type DraftPayment, type DraftTag, type SubscriptionDraft } from "@/lib/admin/assistantSubscriptionStore";
 import { PAYMENT_TEXTS, draftPaymentProblem, payerCurrencyMessage } from "@/lib/admin/subscriptionPayment";
 import { resolveSubscriptionPayment } from "@/lib/admin/assistantSubscriptionPayment";
@@ -154,7 +154,7 @@ function lower(value: unknown): string | null {
 const resolvePayment: Resolver<SubscriptionDraft> = async (values, ctx) => {
   const words = text(values.payment).trim();
   if (words === "") return resolveSubscriptionPayment(values, ctx);
-  const named = typedInLenient(ctx.instruction);
+  const named = typedIn(ctx.instruction);
   if (words.toLowerCase() === "cash" && !named("cash")) {
     const { payment: _dropped, ...rest } = values;
     return { kind: "values", values: rest };

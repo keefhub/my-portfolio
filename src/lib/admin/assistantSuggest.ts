@@ -86,7 +86,7 @@ export const SUGGEST_FIELDS: { [S in SuggestSubject]: Record<string, FieldPolicy
     currency: "default",
   },
   task: {
-    title: "fact",
+    title: "judgement",
     description: "judgement",
     priority: "judgement",
     points: "judgement",
@@ -172,9 +172,23 @@ function commanded(token: string, words: string): boolean {
   return new RegExp("(?<![\\p{L}\\p{N}_-])" + PRIORITY_COMMAND + escapeRegExp(token) + "(?![\\p{L}\\p{N}_-])", "iu").test(words);
 }
 
+// "the priority of <the task> to high": the cue, the task's words inside one sentence, then "to" and the value, which
+// ends the sentence or stands before punctuation or "and" (so "to high school" does not say high).
+function changedTo(token: string, cue: string, words: string): boolean {
+  const task = "(?:(?![.!?;](?:\\s|$)).)+?";
+  const end = "(?=\\s*(?:$|[.,;:!?)]|and(?![\\p{L}\\p{N}_-])))";
+  const source = "(?<![\\p{L}\\p{N}_-])" + cue + "\\s+(?:of|for)\\s+" + task + "\\s+to\\s+" + escapeRegExp(token) + end;
+  return new RegExp(source, "iu").test(words);
+}
+
 function cueTyped(key: string, value: SuggestValue, words: string): boolean | null {
-  if (key === "points" && typeof value === "number") return nextToCue(String(value), POINTS_CUE, words);
-  if (key === "priority" && typeof value === "string") return nextToCue(value.trim(), PRIORITY_CUE, words) || commanded(value.trim(), words);
+  if (key === "points" && typeof value === "number") {
+    return nextToCue(String(value), POINTS_CUE, words) || changedTo(String(value), POINTS_CUE, words);
+  }
+  if (key === "priority" && typeof value === "string") {
+    const word = value.trim();
+    return nextToCue(word, PRIORITY_CUE, words) || commanded(word, words) || changedTo(word, PRIORITY_CUE, words);
+  }
   return null;
 }
 

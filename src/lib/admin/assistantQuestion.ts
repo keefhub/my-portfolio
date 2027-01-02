@@ -179,8 +179,8 @@ type AskReply = { kind: "message"; reason: "ask" | "unclear"; text: string };
 const UNCLEAR: AskReply = { kind: "message", reason: "unclear", text: ASK_MESSAGES.unclear };
 
 export const askFamily: ReplyFamily<AskReply> = {
-  kinds: [ASK_KIND],
   cutOffKinds: [],
+  facts: { [ASK_KIND]: { kind: "plain", text: "plain" } },
   async read(reply, ctx) {
     return readGuarded(
       {

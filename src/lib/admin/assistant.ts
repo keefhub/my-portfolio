@@ -1,8 +1,10 @@
 import { WEEKDAYS, resolveWeekday, type Weekday } from "@/lib/admin/assistantDay";
-import { suggestedKeys } from "@/lib/admin/assistantSuggest";
+import { SUGGEST_FIELDS, suggestedKeys } from "@/lib/admin/assistantSuggest";
 import { typedIn } from "@/lib/admin/assistantText";
 import type { ReaderContext } from "@/lib/admin/assistantFamily";
 import type { ModelReply } from "@/lib/admin/assistantParse";
+import { factQuestion } from "@/lib/admin/assistantQuestion";
+import { marksOf, readFacts, type FactsOf, type ReplyMarks, type WorkedMark } from "@/lib/admin/assistantWorkedOut";
 import { firstProblem, readGuarded } from "@/lib/admin/assistantReader";
 import type { TaskDeletion, TaskEdit } from "@/lib/admin/assistantTaskState";
 import { isDayText, shiftDay } from "@/lib/admin/calendar";
@@ -51,12 +53,12 @@ export type AssistantMessage = {
   text: string;
 };
 
-export type AssistantReply = { kind: "proposal"; proposal: TaskProposal; more: boolean } | AssistantMessage;
+export type AssistantReply = { kind: "proposal"; proposal: TaskProposal; more: boolean; marks?: ReplyMarks } | AssistantMessage;
 
 // What the route can answer: the client-visible reply plus the two checked change kinds.
 export type AssistantServerReply =
   | AssistantReply
-  | { kind: "edit"; edit: TaskEdit }
+  | { kind: "edit"; edit: TaskEdit; marks?: ReplyMarks }
   | { kind: "delete"; deletion: TaskDeletion };
 
 export { WEEKDAYS, dayOfWeek, resolveWeekday, type Weekday } from "@/lib/admin/assistantDay";
@@ -89,6 +91,13 @@ export function readDue(value: unknown): { ok: true; due: Due } | { ok: false } 
   return { ok: false };
 }
 
+// A due value after the reading: the day the owner's words gave as text, one of the model's shapes, or none.
+export function givenDue(value: unknown): Due {
+  if (typeof value === "string") return value.trim() === "" ? null : { date: value };
+  const read = readDue(value);
+  return read.ok ? read.due : null;
+}
+
 export function dueDay(due: Due, today: string): string | null {
   if (due === null) return null;
   if ("date" in due) return due.date;
@@ -98,11 +107,12 @@ export function dueDay(due: Due, today: string): string | null {
 
 const TASK_FIELD_ORDER: TaskField[] = ["title", "description", "dueDate", "points"];
 
-const isDue = (value: unknown): value is unknown => readDue(value).ok;
+// Plain words, or one of the shapes the model may work a day out as.
+export const isDue = (value: unknown): value is unknown => typeof value === "string" || readDue(value).ok;
 
 // The fields of a task reply; a key it does not name is ignored.
 const taskReply = pick({
-  title: isString,
+  title: nullable(isString),
   description: optional(nullable(isString)),
   priority: optional(nullable(isString)),
   points: optional(nullable(isNumber)),
@@ -119,35 +129,76 @@ export const TASK_KIND = "task";
 export const CANNOT_KIND = "cannot";
 export const TASK_KINDS: readonly string[] = [TASK_KIND, CANNOT_KIND];
 
-// The fields of a task reply with its due day read, or null when the reply is not a task.
-function readTask(reply: ModelReply): { fields: GuardedTask; due: Due } | null {
-  const { value } = reply;
-  if (!isObject(value) || value.kind !== TASK_KIND || !taskReply(value)) return null;
-  const due = readDue(value.due);
-  return due.ok ? { fields: value, due: due.due } : null;
-}
+// How each key of a task reply is read from the owner's words.
+const TASK_FACTS: FactsOf<typeof taskReply> = {
+  title: "name",
+  description: "drafted",
+  priority: "choice",
+  points: "number",
+  due: { fact: "day", row: "dueDate" },
+  tags: "plain",
+  checklist: "drafted",
+  more: "plain",
+};
 
 type GuardedTask = typeof taskReply extends Guard<infer T> ? T : never;
 
+// The fields of a task reply, or null when the reply is not a task. A title may be null only beside the words it quoted.
+function readTask(reply: ModelReply): GuardedTask | null {
+  const { value, from = [] } = reply;
+  if (!isObject(value) || value.kind !== TASK_KIND || !taskReply(value)) return null;
+  return value.title === null && !from.some((entry) => entry.field === "title") ? null : value;
+}
+
+type TaskContext = Pick<ReaderContext, "instruction" | "today" | "tagNames" | "earlierFrom">;
+
 // A reply that could not be parsed has no value and is unclear here, as is every kind no other module reads.
-export function readModelReply(reply: ModelReply, context: Pick<ReaderContext, "instruction" | "today" | "tagNames">): AssistantReply {
+export function readModelReply(reply: ModelReply, context: TaskContext): AssistantReply {
   if (isObject(reply.value) && reply.value.kind === CANNOT_KIND) return { kind: "message", reason: "cannot", text: ASSISTANT_MESSAGES.cannot };
   return readGuarded(
     {
       parse: readTask,
-      texts: ({ fields }) => [fields.title, fields.description ?? "", ...(fields.tags ?? []), ...(fields.checklist ?? [])],
+      texts: ({ title, description, due, tags, checklist }) => [
+        title ?? "",
+        description ?? "",
+        typeof due === "string" ? due : "",
+        ...(tags ?? []),
+        ...(checklist ?? []),
+      ],
       marks: true,
       unclear: UNCLEAR,
       safe: false,
-      build: ({ fields, due }, ctx): AssistantReply => buildProposal(fields, due, ctx),
+      build: (fields, ctx): AssistantReply => buildProposal(fields, reply, ctx),
     },
     reply,
     context,
   );
 }
 
-function buildProposal(fields: GuardedTask, due: Due, context: { instruction: string; today: string; tagNames: readonly string[] }): AssistantReply {
+// The keys shown as "Suggested", in the form's order; a value marked as worked out is not suggested as well.
+export function taskSuggested(keys: readonly string[], worked: readonly WorkedMark[]): string[] {
+  return Object.keys(SUGGEST_FIELDS.task).filter((key) => keys.includes(key) && !worked.some((mark) => mark.key === key));
+}
+
+function buildProposal(given: GuardedTask, reply: ModelReply, context: TaskContext): AssistantReply {
+  const read = readFacts({
+    facts: TASK_FACTS,
+    values: given,
+    from: reply.from ?? [],
+    earlier: context.earlierFrom ?? [],
+    ownerWords: context.instruction,
+    today: context.today,
+    subject: "task",
+  });
+  const fields = read.values as Partial<GuardedTask>;
   const { title, description, priority, points, tags, checklist, more } = fields;
+  if (read.unread.length > 0) {
+    // Only a title the owner wrote names the task in a question.
+    const label = typeof title === "string" && !read.suggested.includes("title") ? title : null;
+    return { kind: "message", reason: "ask", text: factQuestion("task", label, read.unread, []) };
+  }
+  if (typeof title !== "string") return UNCLEAR;
+  const due = givenDue(fields.due);
   const tagList = tags ?? [];
   const items = checklist ?? [];
 
@@ -196,19 +247,8 @@ function buildProposal(fields: GuardedTask, due: Due, context: { instruction: st
     tags: proposalTags,
     checklist: proposalItems,
   };
-  const suggested = suggestedKeys(
-    "task",
-    {
-      title: proposal.title,
-      description: proposal.description,
-      priority: lowered,
-      points: proposal.points,
-      dueDate: due,
-      tags: proposalTags.map((tag) => tag.name),
-      checklist: proposalItems,
-    },
-    context.instruction,
-  );
+  const suggestedTags = suggestedKeys("task", { tags: proposalTags.map((tag) => tag.name) }, context.instruction);
+  const suggested = taskSuggested([...read.suggested, ...suggestedTags], read.worked);
   if (suggested.length > 0) proposal.suggested = suggested;
-  return { kind: "proposal", proposal, more: more ?? false };
+  return { kind: "proposal", proposal, more: more ?? false, ...marksOf(read.worked) };
 }

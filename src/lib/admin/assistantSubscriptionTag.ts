@@ -1,6 +1,6 @@
 import { findTarget } from "./assistantReader";
 import { missingQuestion } from "./assistantQuestion";
-import { joinWith, typedInLenient } from "./assistantText";
+import { joinWith, typedIn } from "./assistantText";
 import { resolveNamedItem } from "./assistantSectionKit";
 import type { NamedMatch, ResolveResult } from "./assistantSectionKit";
 import type { DraftTag } from "./assistantSubscriptionStore";
@@ -40,7 +40,7 @@ export function resolveSubscriptionTag(
     match: (words, tags) => {
       const notSet = NOT_SET_WORDS.includes(words.toLowerCase());
       // Words the owner did not type name no tag; a not-set word is read against the owner's denial below.
-      if (!notSet && !typedInLenient(ctx.instruction)(words)) return { kind: "ask" };
+      if (!notSet && !typedIn(ctx.instruction)(words)) return { kind: "ask" };
       const exact = tags.find((tag) => tagKey(tag.name) === tagKey(words));
       if (exact !== undefined) return pick(exact);
       if (notSet && DENIAL.test(ctx.instruction)) return { kind: "pick", value: null };

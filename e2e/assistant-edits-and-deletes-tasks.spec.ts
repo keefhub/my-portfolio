@@ -447,7 +447,6 @@ test("E2E-11: unchanged, unknown-key and malformed edit replies are plain messag
   const unclear: Json[] = [
     { kind: "edit", name: SIT, set: { column: "Done" } },
     { kind: "edit", name: SIT, set: { finishedOn: "2026-12-11" } },
-    { kind: "edit", name: "Quarterly taxes", set: { priority: "low" } },
     { kind: "edit", set: { priority: "low" } },
     { kind: "delete" },
     { kind: "edit", name: SIT, set: { priority: null } },
@@ -462,6 +461,9 @@ test("E2E-11: unchanged, unknown-key and malformed edit replies are plain messag
     expect(json.edit).toBeUndefined();
     expect(json.deletion).toBeUndefined();
   }
+  // A task name the owner did not write is asked about.
+  const unnamed = await ask({ kind: "edit", name: "Quarterly taxes", set: { priority: "low" } });
+  expect(unnamed).toEqual({ kind: "message", reason: "ask", text: "What is the name of this task?" });
   expect(await snapshot(request)).toEqual(before);
 });
 

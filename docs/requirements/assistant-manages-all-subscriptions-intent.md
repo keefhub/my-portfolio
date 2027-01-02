@@ -35,6 +35,7 @@ The owner alone, in the admin panel's Overview, a few times a week when a bill a
 - Every change is a proposal the owner approves. Nothing is saved without Approve, and a delete also needs a separate confirmation.
 - Before a card or a tag is deleted, its proposal names what goes with it: a card's monthly amounts, repayments and payment links, or a tag's links to subscriptions.
 - A proposal whose values a section cannot hold (an amount out of range, a card of another currency for a subscription, a duplicate name) is shown marked and cannot be approved, as subscription proposals already are.
+- Amended 2027-01-02: a value may be worked out from the owner's words and is then marked with those words; this replaces the exact-words rule (`assistant-understands-free-wording-intent.md` §4).
 
 ### 2.5 What happens when it goes wrong
 

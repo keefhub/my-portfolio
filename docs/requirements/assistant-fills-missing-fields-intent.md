@@ -32,6 +32,7 @@ The owner alone, signed in to the admin panel's Overview, on desktop or phone, s
 - Every existing rule of the assistant still holds: owner-only, nothing saved before Approve, a delete only after confirmation, never publishes, blog posts only as drafts, saves only through the panel's existing saves.
 - To fill task fields well, the assistant may send Anthropic a summary of up to 30 recent tasks (title, priority, points, tags) and the board's column and sprint names, in addition to the tag names, the date and the owner's messages. Task descriptions, notes, checklists, time entries and links are never sent.
 - The chat (including earlier turns sent back for a follow-up) is kept only in the open page; it is never stored, logged or published.
+- Amended 2027-01-02: a value may be worked out from the owner's words and is then marked with those words; this replaces the exact-words rule (`assistant-understands-free-wording-intent.md` §4).
 
 ### 2.5 What happens when it goes wrong
 

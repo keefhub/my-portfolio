@@ -1148,3 +1148,30 @@ test("E2E-34: a weekday is worked out and marked, and a title the owner did not 
   expect(reply.proposal?.suggested ?? []).toContain("title");
   expect(reply.proposal?.suggested ?? []).not.toContain("dueDate");
 });
+
+test("E2E-35: the model is told the wording rules, and the documents say them", async ({ request }) => {
+  reset();
+  await assist(request, "set my income to 5k", { kind: "income-set", amount: 5000, currency: null });
+
+  const received = fs.readFileSync(path.join(ANSWER_DIR, "received.jsonl"), "utf8").trim().split("\n");
+  expect(received).toHaveLength(1);
+  const { body } = JSON.parse(received[0]) as { body: { system?: unknown; max_tokens?: number } };
+  const system = typeof body.system === "string" ? body.system : JSON.stringify(body.system);
+  expect(system).toContain("never work out a date yourself");
+  expect(system).toContain('"from"');
+  expect(system).not.toContain("exactly as typed");
+  expect(body.max_tokens).toBe(1536);
+
+  const documents = [
+    "CLAUDE.md",
+    "Reference.md",
+    "docs/features/OVERVIEW.md",
+    "docs/requirements/overview-assistant-intent.md",
+    "docs/requirements/assistant-fills-missing-fields-intent.md",
+    "docs/requirements/assistant-manages-all-subscriptions-intent.md",
+  ];
+  const lacking = documents.filter(
+    (file) => !fs.readFileSync(path.join(process.cwd(), file), "utf8").replace(/\s+/g, " ").includes("worked out from the owner's words"),
+  );
+  expect(lacking).toEqual([]);
+});

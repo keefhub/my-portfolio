@@ -40,6 +40,8 @@ sweep confirms a decision that later features would otherwise reopen.
 
 19. Owner ruling (`docs/requirements/task-board-intent.md` §2.4, §5): task text (title, description, checklist items and notes on a task), and only that, may be sent to DeepInfra and Anthropic and to no other service, only for Ask, and only for a question that names no course; tags, priority, due date, column, time, estimate and sprint are never sent. This amends item 10 for task text only. [human: intent §2.4, §5] With one further exception: the Overview assistant, text the owner types into the Overview assistant, which may name task text, is also sent to Anthropic. For a follow-up the Overview assistant also sends the 10 most recent earlier turns of the open chat to Anthropic (the owner's messages and the model's own earlier reply texts); they are never stored or logged. [human: intent §4 of docs/requirements/assistant-fills-missing-fields-intent.md] For a new task the Overview assistant also sends the title, priority, points and tags of the 30 most recently changed tasks and the names of the board's columns and sprints, and never a description, note, checklist item, time entry or link. [human: intent §4 of docs/requirements/assistant-fills-missing-fields-intent.md]
 
+20. Owner ruling (`docs/requirements/assistant-understands-free-wording-intent.md` §4): an Overview assistant value may be worked out from the owner's words and is then marked with those words; this replaces the exact-words rule. Nothing is invented, nothing is saved before Approve and no stored data is sent to Anthropic.
+
 ## 3. Assumptions to Confirm
 
 Things the pipeline is treating as true but nobody has confirmed. Specs say which number they rely

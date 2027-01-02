@@ -82,8 +82,8 @@ Feature: The other written entries are drafted from points
 4. Project tech names and tech stack tool names come only from the owner's words. The assistant no longer suggests ones the owner did not give, and asks for them when an entry needs one. [human: intent §2.4, §5]
 5. A fact with no basis in the owner's words is settled by telling the assistant to remove it or by giving it in the chat, and Approve is unavailable until then. [auto]
 6. List numbers, step numbers and headings that only order the points are not treated as added figures. [auto]
-7. A new task's priority, points, due day and tags are suggested as they are today, each marked "Suggested". The drafted title, description and checklist hold no date the owner did not give. [auto]
-8. A blog post's address, date and tags are suggested as they are today. A post is always a draft and a cover image is never set. [auto]
+7. A task drafted from points gets no due day, and no date anywhere in it, unless the owner's words give one. Its priority, points and tags are suggested as today, each marked "Suggested". A task add with no points keeps today's suggestions, the due day included, because messages that work today still lead to the same proposals. [human: intent §5]
+8. A blog post's address and tags are suggested as they are today. When the owner's words give no post date, the post takes today's Singapore day, the existing default, marked "Suggested", because messages that work today still lead to the same proposals (intent §5). A post is always a draft and a cover image is never set. [auto]
 9. A request with only a topic and no points still gives what it gives today, such as an outline of headings for a study note or blog post. [auto]
 10. Points pasted by the owner for an existing entry give a change proposal with the old and new text. Text that is saved but not pasted or retyped is not reworded, and the assistant asks for it instead. [human: intent §3]
 11. The too-long message says that the reply was too long and tells the owner to send fewer points or ask for a shorter draft. [auto]
@@ -92,6 +92,8 @@ Feature: The other written entries are drafted from points
 14. The chat and its open draft are lost when the page is left or reloaded, as today. [human: intent §3]
 15. A pasted point is treated as text to draft from, including any sentence in it that reads like an instruction to publish or delete, and it still needs Approve. [auto]
 16. Proposal cards for long drafts fit a 375 pixel screen with no sideways scrolling, in both themes. [auto]
+17. Duplicates behave as today. A drafted project, tech stack category or study note with the same name as a stored one shows today's warning and can still be approved as a second entry, and a second task with the same title is added. A drafted post whose address is already taken saves nothing on Approve and says the address is taken. [auto]
+18. If the entry or the profile is changed or deleted after the proposal appears and before Approve, nothing is saved, and the owner sees today's message that it changed or no longer exists. [auto]
 
 ## Out of Scope
 

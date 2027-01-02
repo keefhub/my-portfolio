@@ -35,13 +35,14 @@ Feature: The assistant finds a loosely named entry and shows it in full
   Scenario Outline: A loose name for an entry that a change points to is understood
     Given <entry> is stored
     When the owner types "<message>"
-    Then the proposal uses the full stored name <entry>, marked with the owner's words it came from
+    Then the proposal shows <proposed>, using the full stored name of <entry>
+    And each worked-out name is marked with the owner's words it came from
 
     Examples:
-      | message                                  | entry                            |
-      | add js to front end                      | the category "Frontend"          |
-      | jo paid me back twenty on dbs altitute   | the card "DBS Altitude"          |
-      | tag netflix as entertainmnt              | the tag "Entertainment"          |
+      | message                                | entry                   | proposed                                      |
+      | add js to front end                    | the category "Frontend" | the tool "JavaScript" in "Frontend"           |
+      | jo paid me back twenty on dbs altitute | the card "DBS Altitude" | a repayment on "DBS Altitude"                 |
+      | tag netflix as entertainmnt            | the tag "Entertainment" | the tag "Entertainment" on the Netflix entry  |
 
   Scenario: A loose name that fits two entries is asked about
     Given the board holds "Book dentist appointment" and "Pay dentist bill"
@@ -80,7 +81,7 @@ Feature: The assistant finds a loosely named entry and shows it in full
 
 1. A name that equals a stored title, ignoring capitals, spacing and punctuation, means that entry, with no question and no mark. Messages that work today lead to the same proposals. [human: intent §5]
 2. A loose match is strong when every naming word the owner typed fits the title. A word fits when it is the same word, a near spelling, a short form or the initials of consecutive title words. Word order, capitals, spacing and punctuation are ignored, and words such as "my", "the" or "card" are not naming words. [auto]
-3. A near spelling is one wrong, missing, extra or swapped letter in a word of four or five letters, and up to two in a longer word. Words of three letters or fewer are not corrected. [auto]
+3. A near spelling is one wrong, missing, extra or swapped letter in a word of four or five letters, and up to two in a longer word. In a word of three letters or fewer, one such letter counts only as a weak match, so the chat asks which one is meant and never picks the entry itself. [auto]
 4. A short form is the start of a word, or letters of the word in order beginning with its first letter ("appt", "js" for "JavaScript"). [auto]
 5. A match is weak when only some of the typed naming words fit the title. A weak match always gets a question, and a strong match wins over weak ones. [auto]
 6. Two or more strong matches fit equally well and are asked about, unless exactly one is an exact title. [human: intent §5]

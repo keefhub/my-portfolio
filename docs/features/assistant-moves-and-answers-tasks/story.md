@@ -103,6 +103,10 @@ Feature: Move or finish a task and ask about tasks from the chat
 13. A task with no due date is answered "no due date", and a finished task also gives the day it was finished. [auto]
 14. Loose task names, the which-one question and follow-ups such as "now move it to Review" come from assistant-finds-loosely-named-entries and assistant-follows-up-after-approve. [auto]
 15. Task answers and the move card fit a 375 px screen in both themes (OVERVIEW §2). [auto]
+16. Reloading or leaving the page drops an open move card or column question along with the chat. The task stays where it was, and the owner sends the message again. [human: intent §3]
+17. Pressing Approve twice makes one move and at most one next copy, because the buttons are disabled while the move is saving. [auto]
+18. When two tasks share a title, a move or a due-date question about that title asks which one, showing each task's column and due date. An answer that lists tasks shows both. [auto]
+19. Sending the same move twice can leave two cards. Once one is approved, approving the other shows "Out of date", moves nothing and creates no further copy. [auto]
 
 ## Out of Scope
 

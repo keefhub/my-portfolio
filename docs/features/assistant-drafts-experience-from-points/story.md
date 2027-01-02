@@ -84,6 +84,8 @@ Feature: A whole experience entry is drafted from rough points
 15. Reloading or leaving the page drops the chat, the kept points and the open proposal. [human: intent §3]
 16. A long draft wraps in the proposal card with no sideways scrolling at 375 pixels wide, in both themes. [human: OVERVIEW §2 item 9]
 17. Messages that give an experience proposal today still give the same proposal. [human: intent §5]
+18. With an empty Experience list, points about a first job give the same full proposal as any other add. Points meant to change an entry that does not exist get today's "not found" reply. [auto]
+19. If the entry that pasted points would change is edited or deleted before Approve, today's behaviour applies: Approve saves nothing and the chat says that the entry changed since the proposal was made, or that it no longer exists. [auto]
 
 ## Out of Scope
 

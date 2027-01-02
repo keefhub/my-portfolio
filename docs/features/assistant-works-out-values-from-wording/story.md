@@ -115,6 +115,11 @@ Feature: Values in everyday wording are understood and marked
 12. This slice marks values a proposal would save. Finding an existing entry from a loose name, including "front end" for "Frontend" and a misspelt card name, belongs to assistant-finds-loosely-named-entries. [auto]
 13. The rules for worked-out values and for naming the unclear part are the same in every section the assistant covers, including sections added later. [human: intent §2.4, §8]
 14. Messages that work today lead to the same proposals. Older tests that require a refusal for wording now accepted are changed, and their safety checks stay. [human: intent §5, §8]
+15. Empty state: when a section has no entries, or a month has no recorded amount, the assistant behaves as it does today. An amount for a card that does not exist is not saved, and a question about an unrecorded month says none is recorded. [auto]
+16. Duplicates: a worked-out name or value that matches an existing entry gets the same warning or refusal as the same value typed exactly. [auto]
+17. State and lifecycle: a worked-out date or month is fixed when the proposal is made, so approving after midnight saves what the card shows. If the entry or card is changed or deleted before Approve, today's behaviour and messages apply. [auto]
+18. Persistence failure: an unavailable answer service, a failed save, or stored data that cannot be read for a question gives the same message as today. Nothing is shown as saved or answered that was not, and an unread figure is never given as zero. [auto]
+19. Navigation and interruption: leaving or reloading the page drops the chat and any unapproved proposal with its marks, and saves nothing. A second press on Approve while a save is running does nothing, as today. [auto]
 
 ## Out of Scope
 

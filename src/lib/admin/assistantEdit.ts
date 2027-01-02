@@ -124,9 +124,9 @@ export const editFamily: ReplyFamily<AssistantServerReply> = {
 
 type EditContext = Pick<ReaderContext, "instruction" | "today" | "readBoard" | "earlierFrom"> & Partial<PickState>;
 
-type Heard = { context: EditContext; from: readonly FromEntry[] };
+type EditHeard = { context: EditContext; from: readonly FromEntry[] };
 
-function factsRead(facts: FactRecord, values: Record<string, unknown>, { context, from }: Heard): ReadFactsResult {
+function factsRead(facts: FactRecord, values: Record<string, unknown>, { context, from }: EditHeard): ReadFactsResult {
   const { instruction: ownerWords, today, earlierFrom: earlier = [] } = context;
   return readFacts({ facts, values, from, earlier, ownerWords, today, subject: "task" });
 }
@@ -140,7 +140,7 @@ export async function readEditReply(reply: ModelReply, context: EditContext): Pr
   if (parsed === null) return UNCLEAR;
   const board = await context.readBoard(needsChoices(parsed));
   if (!isName(parsed.name)) return UNCLEAR;
-  const heard: Heard = { context, from: reply.from ?? [] };
+  const heard: EditHeard = { context, from: reply.from ?? [] };
   // The task is named by the owner's own words, or by the words the reply quoted.
   const named = factsRead({ name: "target" }, { name: parsed.name }, heard);
   if (named.absent.length > 0) return ask(missingQuestion("task", null, ["name"]));
@@ -190,7 +190,7 @@ type LinkRequest = NonNullable<EditFields["addLinks"]>[number];
 
 // Each link named by the owner's words, or the one question for the first that is not. Quoted words that name no link
 // stand for one only when one link is asked for.
-function readLinks(requests: readonly LinkRequest[], heard: Heard): LinkRequest[] | AssistantServerReply {
+function readLinks(requests: readonly LinkRequest[], heard: EditHeard): LinkRequest[] | AssistantServerReply {
   const from = heard.from
     .filter((entry) => entry.field === "addLinks" && (requests.length === 1 || typeof entry.value === "string"))
     .map((entry) => ({ ...entry, field: "link" }));
@@ -313,7 +313,7 @@ function applyValues(after: TaskState, set: SetFields, today: string): Assistant
 type Change = { read: ReadFactsResult; fields: Omit<EditFields, "addLinks">; requests: LinkRequest[] };
 
 // Every value of the change read from the owner's words, or the one question about what was not.
-function readChange(title: string, given: EditFields, heard: Heard): Change | AssistantServerReply {
+function readChange(title: string, given: EditFields, heard: EditHeard): Change | AssistantServerReply {
   const { addLinks = [], ...rest } = given;
   const read = factsRead(EDIT_FACTS as FactRecord, rest, heard);
   if (read.unread.length > 0) return ask(factQuestion("task", title, read.unread, []));
@@ -323,7 +323,7 @@ function readChange(title: string, given: EditFields, heard: Heard): Change | As
   return { read, fields: read.values as Change["fields"], requests };
 }
 
-function buildEdit(taskId: string, given: EditFields, board: BoardData, heard: Heard): AssistantServerReply {
+function buildEdit(taskId: string, given: EditFields, board: BoardData, heard: EditHeard): AssistantServerReply {
   const { instruction, today } = heard.context;
   const before = stateOf(taskId, board);
   if (before === null) return UNCLEAR;

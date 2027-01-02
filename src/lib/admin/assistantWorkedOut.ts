@@ -1,4 +1,4 @@
-import { dayOfWords } from "./assistantDay";
+import { WEEKDAYS, bareDayWords, countsFromToday, dayOfWords } from "./assistantDay";
 import { monthOfWords } from "./assistantMonth";
 import { numberPhrases, readNumber } from "./assistantNumbers";
 import type { FromEntry } from "./assistantParse";
@@ -195,21 +195,21 @@ function quotedMonth(shaped: string | null, f: Field): Outcome {
 
 // ---- Days
 
-const WEEKDAY_NAME = "(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)";
+const WEEKDAY_NAME = `(?:${WEEKDAYS.join("|")})`;
 const ORDINAL_DAY = "\\d{1,2}(?:st|nd|rd|th)?";
 const FULL_DATES = [
   "\\d{4}-\\d{2}-\\d{2}",
   `${ORDINAL_DAY}(?:\\s+of)?\\s+${MONTH_NAME}\\.?,?\\s+\\d{4}`,
-  `${MONTH_NAME}\\.?\\s+${ORDINAL_DAY},?\\s+\\d{4}`,
+  `${MONTH_NAME}\\.?\\s+(?:the\\s+)?${ORDINAL_DAY},?\\s+\\d{4}`,
   "\\d{1,2}/\\d{1,2}/\\d{4}",
 ];
 const OTHER_DAYS = [
   "today|tomorrow|yesterday",
-  `(?:(?:next|last)\\s+)?${WEEKDAY_NAME}`,
+  `(?:(?:next|last|this)\\s+)?${WEEKDAY_NAME}`,
   "in\\s+\\p{L}+\\s+(?:days?|weeks?)|in\\s+\\d+\\s+(?:days?|weeks?)",
   "(?:\\d+|\\p{L}+)\\s+(?:days?|weeks?)\\s+ago",
   `${ORDINAL_DAY}(?:\\s+of)?\\s+${MONTH_NAME}`,
-  `${MONTH_NAME}\\.?\\s+${ORDINAL_DAY}`,
+  `${MONTH_NAME}\\.?\\s+(?:the\\s+)?${ORDINAL_DAY}`,
 ];
 
 function dayPhrase(day: string, patterns: readonly string[], f: Field): string | null {
@@ -222,8 +222,7 @@ function dayPhrase(day: string, patterns: readonly string[], f: Field): string |
 }
 
 function isFullDate(words: string): boolean {
-  const text = words.trim().replace(/^(?:(?:on|by|due)\s+)+/i, "");
-  return new RegExp(`^(?:${FULL_DATES.join("|")})$`, "i").test(text);
+  return new RegExp(`^(?:${FULL_DATES.join("|")})$`, "i").test(bareDayWords(words));
 }
 
 // The words a day value holds: a text, or today's date, weekday and relative shapes.
@@ -251,8 +250,8 @@ function dayOutcome(value: unknown, f: Field): Outcome {
   if (typeof value === "string" && !calendar && saidWhole(text, f.ownerWords)) return worked(day, text);
   const quoted = earlierWords(f, (words) => dayOfWords(words, f.today) === day) ?? dayPhrase(day, OTHER_DAYS, f);
   if (quoted !== null) return worked(day, quoted);
-  // A post's date nobody gave is today's.
-  return unbacked(f.subject === "post" && calendar ? f.today : day);
+  // A post's date nobody gave is today's; only words that count from today stand.
+  return unbacked(f.subject === "post" && !countsFromToday(text, f.today) ? f.today : day);
 }
 
 function quotedDay(value: unknown, f: Field): Outcome {
@@ -646,4 +645,23 @@ function walk(facts: FactRecord, values: Readonly<Record<string, unknown>>, chan
 
 export function readFacts(input: ReadFactsInput): ReadFactsResult {
   return walk(input.facts, input.values, false, input);
+}
+
+// ---- A post's and a note's reply
+
+type Said = { instruction: string; today: string; from: readonly FromEntry[]; earlier: readonly FromEntry[] };
+
+export function readSubjectFacts(subject: SuggestSubject, facts: FactRecord, values: Record<string, unknown>, said: Said): ReadFactsResult {
+  const { instruction: ownerWords, today, from, earlier } = said;
+  return readFacts({ facts, values, from, earlier, ownerWords, today, subject });
+}
+
+// A title is the assistant's to word, so the shared rule does not search the owner's words for it. One the reply quoted
+// words for, spelled out from a typo or a short form, is still marked with them. Each of its words stands whole in the
+// instruction or is backed by the quoted words: nothing else the owner wrote backs one loosely.
+export function titleMark(title: string, said: Pick<Said, "instruction" | "from">): WorkedMark | null {
+  const entry = said.from.find((item) => item.field === "title" && item.words.trim() !== "" && saidWhole(item.words, said.instruction));
+  if (entry === undefined) return null;
+  const rest = (title.match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => !saidWhole(word, said.instruction));
+  return rest.length > 0 && backsName(rest.join(" "), entry.words) !== null ? { key: "title", words: entry.words } : null;
 }

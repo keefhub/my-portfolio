@@ -9,7 +9,12 @@ function monthNumber(word: string): number | null {
     const number = Number(lower);
     return number >= 1 && number <= 12 ? number : null;
   }
-  if (lower.length < 3) return null;
+  return monthNameNumber(lower);
+}
+
+// 1 to 12 for a month's name, in full, in three letters or as "sept".
+export function monthNameNumber(word: string): number | null {
+  const lower = word.toLowerCase();
   const index = MONTH_NAMES.findIndex((name) => {
     const full = name.toLowerCase();
     return full === lower || full.slice(0, 3) === lower || (full === "september" && lower === "sept");

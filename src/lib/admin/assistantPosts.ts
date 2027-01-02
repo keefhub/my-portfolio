@@ -5,7 +5,7 @@ import type { BlogPostContent } from "./blogposts";
 import { leftOut as leftOutText, leftOutTyped, saidWhole, typedIn, which as whichText } from "./assistantText";
 import { blogPostFromData, checkBlogPost, parseTags, sortBlogPosts } from "./blogposts";
 import { deleteQuestion } from "./list";
-import { WEEKDAYS, dayOfWords } from "./assistantDay";
+import { dayOfWords } from "./assistantDay";
 import { checkDraftedText, type DraftText } from "./assistantDraft";
 import { parseModelText } from "./assistantParse";
 import type { FromEntry, ModelReply } from "./assistantParse";
@@ -16,7 +16,7 @@ import type { MessageReason } from "./assistant";
 import { SUGGEST_FIELDS, suggestedKeys } from "./assistantSuggest";
 import { factQuestion, missingQuestion, pickFrom } from "./assistantQuestion";
 import type { PickState } from "./assistantQuestion";
-import { marksOf, readFacts, type FactRecord, type FactsOf, type ReadFactsResult, type ReplyMarks, type WorkedMark } from "./assistantWorkedOut";
+import { marksOf, readSubjectFacts, titleMark, type FactRecord, type FactsOf, type ReadFactsResult, type ReplyMarks, type WorkedMark } from "./assistantWorkedOut";
 import { backsName, wordFit } from "./assistantWordFit";
 import { isObject, isString, isStringList, nullable, optional, pick, where } from "./wire";
 
@@ -183,29 +183,6 @@ function parse(raw: unknown): Parsed | null {
   return { ...out, leftOut: raw.leftOut ?? [], target: raw.target, set };
 }
 
-function factsRead(facts: FactRecord, values: Record<string, unknown>, heard: Heard): ReadFactsResult {
-  const { instruction: ownerWords, today, from, earlier } = heard;
-  return readFacts({ facts, values, from, earlier, ownerWords, today, subject: "post" });
-}
-
-// A title is the assistant's to word, so the shared rule does not search the owner's words for it. One the reply quoted
-// words for, spelled out from a typo or a short form, is still marked with them. Each of its words stands whole in the
-// instruction or is backed by the quoted words: nothing else the owner wrote backs one loosely.
-function titleMark(title: string, heard: Heard): WorkedMark | null {
-  const entry = heard.from.find((item) => item.field === "title" && item.words.trim() !== "" && saidWhole(item.words, heard.instruction));
-  if (entry === undefined) return null;
-  const typed = wordsOf(heard.instruction);
-  const rest = wordsOf(title).filter((word) => !typed.some((other) => wordFit(other, word) === "same"));
-  return rest.length > 0 && backsName(rest.join(" "), entry.words) !== null ? { key: "title", words: entry.words } : null;
-}
-
-const wordsOf = (text: string): string[] => text.match(/[\p{L}\p{N}]+/gu) ?? [];
-
-const DAY_WORDS = new RegExp(
-  `^(?:(?:on|by|due)\\s+)*(?:today|tomorrow|yesterday|(?:(?:next|last)\\s+)?(?:${WEEKDAYS.join("|")})|in\\s+.+\\s+(?:days?|weeks?)|.+\\s+(?:days?|weeks?)\\s+ago)$`,
-  "i",
-);
-
 // The marks of the drafted texts, or null when one carries a figure or link with no basis.
 function draftMarks(texts: readonly DraftText[], backing: string, heard: Heard): WorkedMark[] | null {
   const check = checkDraftedText({ texts, from: heard.from, backing, ownerWords: heard.instruction });
@@ -229,16 +206,6 @@ const askedAs = (key: string): string => (key === "slug" ? "address" : key);
 // tag or one figure leaves the rest of its value as it is.
 const notWorked = (keys: readonly string[], worked: readonly WorkedMark[]): string[] =>
   keys.filter((key) => !worked.some((mark) => mark.key === key && mark.value === undefined));
-
-// What the new post's date is, and whether the reply's own value gave it.
-function addDate(parsed: Parsed, read: ReadFactsResult, impossible: boolean, today: string): string {
-  const given = (parsed.date ?? "").trim();
-  if (given === "") return today;
-  if (impossible) return given;
-  // A calendar date nobody gave becomes today's; a day word stands.
-  if (read.suggested.includes("date") && !DAY_WORDS.test(given)) return today;
-  return String(read.values.date);
-}
 
 function textsOf(parsed: Parsed): string[] {
   const { target, title, address, excerpt, date, body, tags, leftOut, set } = parsed;
@@ -326,7 +293,7 @@ function buildAdd(parsed: Parsed, heard: Heard): PostReply {
   const day = (parsed.date ?? "").trim();
   // A typed date that is no real day stays, so the proposal shows the section's own problem with it.
   const impossible = DAY_SHAPE.test(day) && instruction.includes(day) && dayOfWords(day, today) === null;
-  const read = factsRead(
+  const read = readSubjectFacts("post", 
     ADD_FACTS,
     { title, address: parsed.address?.trim() ?? null, excerpt, tags: parsed.tags, date: impossible ? undefined : parsed.date, body },
     heard,
@@ -337,7 +304,8 @@ function buildAdd(parsed: Parsed, heard: Heard): PostReply {
   const unbackedAddress = read.suggested.includes("slug");
   const address = unbackedAddress || !isString(read.values.address) ? "" : slugOf(read.values.address);
   const tags = Array.isArray(read.values.tags) ? read.values.tags.filter(isString) : [];
-  const date = addDate(parsed, read, impossible, today);
+  // No date is today's; an impossible typed one stays; any other is the reading's.
+  const date = day === "" ? today : impossible ? day : String(read.values.date);
   const content: BlogPostContent = {
     title,
     excerpt,
@@ -371,7 +339,7 @@ function buildAdd(parsed: Parsed, heard: Heard): PostReply {
 
 function buildChange(parsed: Parsed, records: readonly PostRecord[], heard: Heard, state?: PickState): PostReply {
   // The target is the owner's own words or quoted ones.
-  const named = factsRead({ target: "target" }, { target: parsed.target }, heard);
+  const named = readSubjectFacts("post", { target: "target" }, { target: parsed.target }, heard);
   if (named.absent.length > 0) return message("ask", missingQuestion("post", null, ["name"]));
   const target = String(named.values.target).trim();
   const slug = slugOf(target);
@@ -394,7 +362,7 @@ function buildChange(parsed: Parsed, records: readonly PostRecord[], heard: Hear
     heard,
   );
   if (drafted === null) return UNCLEAR;
-  const read = factsRead({ set: EDIT_FACTS.set as FactRecord }, { set: parsed.set }, heard);
+  const read = readSubjectFacts("post", { set: EDIT_FACTS.set as FactRecord }, { set: parsed.set }, heard);
   const set = read.values.set as Parsed["set"];
   const newTitle = parsed.set.title?.trim() ?? "";
   const mark = read.absent.includes("title") ? titleMark(newTitle, heard) : null;

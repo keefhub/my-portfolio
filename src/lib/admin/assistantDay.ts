@@ -1,3 +1,4 @@
+import { monthNameNumber } from "./assistantMonth";
 import { readNumber } from "./assistantNumbers";
 import { isDayText, shiftDay } from "./calendar";
 
@@ -26,13 +27,7 @@ function lastWeekday(today: string, weekday: Weekday): string {
   return shiftDay(today, back === 0 ? -7 : -back);
 }
 
-const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const MOST_DAYS = 100000;
-
-function monthNumber(word: string): number | null {
-  const index = MONTHS.findIndex((name) => name === word || name.slice(0, 3) === word || (name === "september" && word === "sept"));
-  return index === -1 ? null : index + 1;
-}
 
 function dayText(year: number, month: number, day: number): string | null {
   const text = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
@@ -70,25 +65,44 @@ function writtenDay(text: string, today: string): string | null {
         ? { day: monthFirst[2], month: monthFirst[1], year: monthFirst[3] }
         : null;
   if (parts === null) return null;
-  const month = monthNumber(parts.month);
+  const month = monthNameNumber(parts.month);
   if (month === null) return null;
   return parts.year === undefined ? nearest(today, month, Number(parts.day)) : dayText(Number(parts.year), month, Number(parts.day));
 }
 
-// "YYYY-MM-DD" for the day the words say, or null when they say none or an impossible one.
-export function dayOfWords(words: string, today: string): string | null {
-  const text = words
+// The words of a day without what may stand around it: capitals, a final mark, a leading "on", "by", "due" or "the",
+// "the" before the day's number and "this" before a weekday.
+export function bareDayWords(words: string): string {
+  return words
     .toLowerCase()
     .replace(/\s+/g, " ")
     .trim()
     .replace(/[.,!?]+$/, "")
-    .replace(/^(?:(?:on|by|due) )+/, "");
+    .replace(/^(?:(?:on|by|due|the) )+/, "")
+    .replace(/ the (?=\d)/, " ")
+    .replace(new RegExp(`^this (?=(?:${WEEKDAYS.join("|")})$)`), "");
+}
+
+const namedWeekday = (text: string): { last: boolean; weekday: Weekday } | null => {
+  const named = /^(?:(next|last) )?(\p{L}+)$/u.exec(text);
+  const weekday = WEEKDAYS.find((name) => name === named?.[2]);
+  return weekday === undefined ? null : { last: named?.[1] === "last", weekday };
+};
+
+// Whether the words count from today ("tomorrow", "next friday", "in two days"), rather than name a date.
+export function countsFromToday(words: string, today: string): boolean {
+  const text = bareDayWords(words);
+  return /^(?:today|tomorrow|yesterday)$/.test(text) || namedWeekday(text) !== null || countedDay(text, today) !== null;
+}
+
+// "YYYY-MM-DD" for the day the words say, or null when they say none or an impossible one.
+export function dayOfWords(words: string, today: string): string | null {
+  const text = bareDayWords(words);
   if (text === "today") return today;
   if (text === "tomorrow") return shiftDay(today, 1);
   if (text === "yesterday") return shiftDay(today, -1);
-  const named = /^(?:(next|last) )?(\p{L}+)$/u.exec(text);
-  const weekday = WEEKDAYS.find((name) => name === named?.[2]);
-  if (weekday !== undefined) return named?.[1] === "last" ? lastWeekday(today, weekday) : resolveWeekday(today, weekday);
+  const named = namedWeekday(text);
+  if (named !== null) return named.last ? lastWeekday(today, named.weekday) : resolveWeekday(today, named.weekday);
   if (isDayText(text)) return text;
   const slashed = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
   if (slashed !== null) return dayText(Number(slashed[3]), Number(slashed[2]), Number(slashed[1]));

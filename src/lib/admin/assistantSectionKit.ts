@@ -20,8 +20,6 @@ export type FindOptions = { containsOnly: boolean; blankFindsNothing: boolean };
 // How a section's reply is read and shown where sections differ. The shared code calls these and has no section tests of its
 // own; a section gives only the ones it changes (DEFAULT_RULES holds the rest).
 export type SectionRules<C> = {
-  // Typed-in strictness: strict, a name that normalises to nothing counts as typed only when it is blank; lenient, it counts.
-  typing: "strict" | "lenient";
   // A delete reply's leftOut is read and checked like an add's.
   leftOutOnDelete: boolean;
   // Add fields that must be present as text (plain data).
@@ -43,7 +41,6 @@ export type SectionRules<C> = {
 };
 
 export const DEFAULT_RULES: SectionRules<unknown> = {
-  typing: "lenient",
   leftOutOnDelete: false,
   requiredAdd: [],
   findOptions: () => ({ containsOnly: false, blankFindsNothing: false }),
@@ -67,8 +64,6 @@ export type FieldKind = "text" | "month" | "flag" | "list" | "number" | "nullabl
 export type SectionField = {
   key: string;
   kind: FieldKind;
-  // Read by nothing: a leftover that some descriptors still carry.
-  role?: string;
   // How the value is read from the owner's words.
   fact: FactDecl;
   on: "add" | "set" | "both";

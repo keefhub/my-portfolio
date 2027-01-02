@@ -199,79 +199,74 @@ function draftMarks(section: ListSection, values: Record<string, unknown>, store
   return check.unbacked.length > 0 ? null : check.worked;
 }
 
-// Step 3, build the answer for an entry or a new one; null when the reply's prose carries numbers or links nobody typed.
-async function buildReply(
+// Step 3, a new entry; null when the reply's prose carries numbers or links nobody typed.
+async function buildNewEntry(
   section: ListSection,
-  parts: Parts,
+  values: Parts["values"],
+  note: string | null,
   heard: Heard,
   entries: readonly ListItem[],
-  located: Found<ListItem>,
+  loaders: SectionLoaders,
+): Promise<ListReply | null> {
+  const { instruction, today } = heard;
+  const subject: SuggestSubject = section;
+  const { suggestDefaults, askAmong, askTogether } = sectionOf(section);
+  const read = readSectionFacts(section, "add", values, heard);
+  const withDefaults: Record<string, unknown> = { ...read.values };
+  const defaulted: Record<string, string> = {};
+  const defaults = typeof suggestDefaults === "function" ? suggestDefaults(today) : suggestDefaults;
+  for (const [key, text] of Object.entries(defaults ?? {})) {
+    const value = withDefaults[key];
+    if (value === undefined || value === null || (typeof value === "string" && value.trim() === "")) {
+      withDefaults[key] = text;
+      defaulted[key] = text;
+    }
+  }
+  const reduced: Record<string, SuggestValue> = {};
+  for (const [key, value] of Object.entries(withDefaults)) {
+    if (value === null || typeof value === "string" || typeof value === "number" || (Array.isArray(value) && value.every(isString))) {
+      reduced[key] = value as SuggestValue;
+    }
+  }
+  const among = askAmong?.(withDefaults);
+  let facts = missingFacts(subject, reduced, among);
+  if (askTogether === true && among !== undefined && facts.length > 0 && facts[0] === among[0]) facts = [...among];
+  const d = sectionOf(section);
+  const name = d.name(d.blank(withDefaults)).trim();
+  const question = askFacts(d.noun, subject, name === "" ? null : name, facts, read);
+  if (question !== null) return question;
+  const resolved = await resolveValues(section, withDefaults, null, loaders, today, instruction);
+  if (resolved.kind === "message") return resolved.message;
+  const built = resolved.values;
+  const drafted = draftMarks(section, built, null, heard);
+  if (drafted === null) return null;
+  const proposal: ListAddProposal = { ...buildAdd(section, built, entries), note };
+  // A default put in after the reading is marked unless the owner typed it.
+  const marked = [...read.suggested, ...suggestedKeys(subject, defaulted, instruction)];
+  const suggested = Object.keys(SUGGEST_FIELDS[subject]).filter((key) => marked.includes(key));
+  if (suggested.length > 0) proposal.suggested = suggested;
+  return { kind: "list-add", section, proposal, ...marksOf([...read.worked, ...drafted]) };
+}
+
+// Step 3, a change to a saved entry; null as for a new one.
+async function buildChangedEntry(
+  section: ListSection,
+  given: Parts["values"],
+  note: string | null,
+  heard: Heard,
+  entries: readonly ListItem[],
+  entry: ListItem,
   loaders: SectionLoaders,
 ): Promise<ListReply | null> {
   const { instruction, today } = heard;
   const messages = listMessages(section);
-  const { label, disambiguate } = sectionOf(section);
-  const { kind, target, leftOut } = parts;
-  let { values } = parts;
-  const note = leftOut.length > 0 ? messages.leftOut(leftOut) : null;
-
-  if (target === null) {
-    const subject: SuggestSubject = section;
-    const { suggestDefaults, askAmong, askTogether } = sectionOf(section);
-    const read = readSectionFacts(section, "add", values, heard);
-    const withDefaults: Record<string, unknown> = { ...read.values };
-    const defaulted: Record<string, string> = {};
-    const defaults = typeof suggestDefaults === "function" ? suggestDefaults(today) : suggestDefaults;
-    for (const [key, text] of Object.entries(defaults ?? {})) {
-      const value = withDefaults[key];
-      if (value === undefined || value === null || (typeof value === "string" && value.trim() === "")) {
-        withDefaults[key] = text;
-        defaulted[key] = text;
-      }
-    }
-    const reduced: Record<string, SuggestValue> = {};
-    for (const [key, value] of Object.entries(withDefaults)) {
-      if (value === null || typeof value === "string" || typeof value === "number" || (Array.isArray(value) && value.every(isString))) {
-        reduced[key] = value as SuggestValue;
-      }
-    }
-    const among = askAmong?.(withDefaults);
-    let facts = missingFacts(subject, reduced, among);
-    if (askTogether === true && among !== undefined && facts.length > 0 && facts[0] === among[0]) facts = [...among];
-    const d = sectionOf(section);
-    const name = d.name(d.blank(withDefaults)).trim();
-    const question = askFacts(d.noun, subject, name === "" ? null : name, facts, read);
-    if (question !== null) return question;
-    const resolved = await resolveValues(section, withDefaults, null, loaders, today, instruction);
-    if (resolved.kind === "message") return resolved.message;
-    const built = resolved.values;
-    const drafted = draftMarks(section, built, null, heard);
-    if (drafted === null) return null;
-    const proposal: ListAddProposal = { ...buildAdd(section, built, entries), note };
-    // A default put in after the reading is marked unless the owner typed it.
-    const marked = [...read.suggested, ...suggestedKeys(subject, defaulted, instruction)];
-    const suggested = Object.keys(SUGGEST_FIELDS[subject]).filter((key) => marked.includes(key));
-    if (suggested.length > 0) proposal.suggested = suggested;
-    return { kind: "list-add", section, proposal, ...marksOf([...read.worked, ...drafted]) };
-  }
-  if (located.kind === "none") return { kind: "message", reason: "not-found", text: messages.notFound(target.trim()) };
-  if (located.kind === "many") {
-    const contents = located.items.map((entry) => entry.content);
-    return { kind: "message", reason: "ambiguous", text: messages.which(disambiguate?.(contents) ?? contents.map(label)) };
-  }
-  const entry = located.item;
-  if (kind === "list-delete") {
-    const { dependents } = sectionOf(section);
-    const lines = dependents === undefined ? undefined : await dependents(entry, loaders);
-    return { kind: "list-delete", section, deletion: { entryId: entry.id, before: entry.content, ...(lines === undefined ? {} : { dependents: lines }) } };
-  }
-  const read = readSectionFacts(section, "set", values, heard);
+  const { label } = sectionOf(section);
+  const read = readSectionFacts(section, "set", given, heard);
   const question = askFacts(sectionOf(section).noun, section, label(entry.content), [], read);
   if (question !== null) return question;
-  values = read.values;
-  const resolved = await resolveValues(section, values, entry.content, loaders, today, instruction);
+  const resolved = await resolveValues(section, read.values, entry.content, loaders, today, instruction);
   if (resolved.kind === "message") return resolved.message;
-  values = resolved.values;
+  const { values } = resolved;
   const drafted = draftMarks(section, values, entry.content, heard);
   if (drafted === null) return null;
   const built = buildEdit(section, entry.content, values, entries, entry.id);
@@ -287,6 +282,35 @@ async function buildReply(
   const { problems, duplicates } = built;
   const edit = { entryId: entry.id, before: entry.content, after: built.after, problems, duplicates, note };
   return { kind: "list-edit", section, edit, ...marksOf([...read.worked, ...drafted]) };
+}
+
+// Step 3, build the answer for an entry or a new one.
+async function buildReply(
+  section: ListSection,
+  parts: Parts,
+  heard: Heard,
+  entries: readonly ListItem[],
+  located: Found<ListItem>,
+  loaders: SectionLoaders,
+): Promise<ListReply | null> {
+  const messages = listMessages(section);
+  const { label, disambiguate } = sectionOf(section);
+  const { kind, target, values, leftOut } = parts;
+  const note = leftOut.length > 0 ? messages.leftOut(leftOut) : null;
+
+  if (target === null) return buildNewEntry(section, values, note, heard, entries, loaders);
+  if (located.kind === "none") return { kind: "message", reason: "not-found", text: messages.notFound(target.trim()) };
+  if (located.kind === "many") {
+    const contents = located.items.map((entry) => entry.content);
+    return { kind: "message", reason: "ambiguous", text: messages.which(disambiguate?.(contents) ?? contents.map(label)) };
+  }
+  const entry = located.item;
+  if (kind === "list-delete") {
+    const { dependents } = sectionOf(section);
+    const lines = dependents === undefined ? undefined : await dependents(entry, loaders);
+    return { kind: "list-delete", section, deletion: { entryId: entry.id, before: entry.content, ...(lines === undefined ? {} : { dependents: lines }) } };
+  }
+  return buildChangedEntry(section, values, note, heard, entries, entry, loaders);
 }
 
 // The sections that answer a request about more than one entry with a text of their own.

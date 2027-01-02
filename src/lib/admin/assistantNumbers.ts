@@ -107,7 +107,11 @@ function phraseAt(text: string, tokens: readonly Token[], first: number): Phrase
       previous = "scale";
       last = index;
     } else if (token.word === "and" && isArticle(word(index + 1)) && word(index + 2) === "half" && last >= 0) {
-      return { value: total + current + 0.5, last: index + 2 };
+      // The half belongs to the figure, so a scale may still follow ("two and a half thousand").
+      current += 0.5;
+      previous = "digit";
+      index += 2;
+      last = index;
     } else if (token.word === "and" && (previous === "scale" || previous === "hundred") && WORDS.has(word(index + 1))) {
       previous = "and";
     } else if (!(index === first && isArticle(token.word))) {

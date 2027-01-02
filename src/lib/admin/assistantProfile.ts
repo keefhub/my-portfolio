@@ -1,4 +1,5 @@
 import { checkProfile, type ProfileContent, type SocialLink } from "@/lib/admin/profile";
+import type { Heard } from "./assistantListFields";
 import { leftOut as leftOutText, leftOutTyped, normalise, typedIn } from "@/lib/admin/assistantText";
 import { checkDraftedText, type DraftText } from "@/lib/admin/assistantDraft";
 import { message, nothingText, readGuarded } from "@/lib/admin/assistantReader";
@@ -120,7 +121,7 @@ const PROFILE_FACTS: FactsOf<typeof READ> = {
 type SetValues = typeof SET_SHAPE extends Guard<infer T> ? T : never;
 type SocialValue = NonNullable<SetValues["social"]>[number];
 
-type Heard = { instruction: string; today?: string; earlierFrom?: readonly FromEntry[]; from: readonly FromEntry[] };
+type ProfileContext = { instruction: string; today?: string; earlierFrom?: readonly FromEntry[] };
 
 // The values of one object of the set; what stands under `set` changes the saved profile.
 function readChange(facts: object, values: object, heard: Heard): ReadFactsResult & { set: Record<string, unknown> } {
@@ -128,9 +129,9 @@ function readChange(facts: object, values: object, heard: Heard): ReadFactsResul
     facts: { set: facts as Record<string, never> },
     values: { set: values },
     from: heard.from,
-    earlier: heard.earlierFrom ?? [],
+    earlier: heard.earlier,
     ownerWords: heard.instruction,
-    today: heard.today ?? "",
+    today: heard.today,
     subject: "profile",
   });
   return { ...read, set: read.values.set as Record<string, unknown> };
@@ -157,7 +158,7 @@ function readSet(set: SetValues, heard: Heard): { set: SetValues; missing: Missi
   const unread = read.unread.map(({ key, words }) => ({ key: named(key), words }));
   const worked = [...read.worked];
   const links: SocialValue[] = [];
-  const linkHeard: Heard = { ...heard, from: labelEntries(heard.from), earlierFrom: labelEntries(heard.earlierFrom ?? []) };
+  const linkHeard: Heard = { ...heard, from: labelEntries(heard.from), earlier: labelEntries(heard.earlier) };
   for (const link of social) {
     const one = readChange(LINK_FACTS, link, linkHeard);
     // The link is what the reader returned: quoted words stand for a label the owner never said.
@@ -183,7 +184,7 @@ function draftMarks(set: SetValues, saved: ProfileContent, heard: Heard): Worked
   return check.worked.map((mark) => (mark.key === "addAbout" ? { ...mark, key: "about" } : mark));
 }
 
-function readEdit(reply: ModelReply, saved: ProfileContent | null, context: Omit<Heard, "from">): ProfileReply {
+function readEdit(reply: ModelReply, saved: ProfileContent | null, context: ProfileContext): ProfileReply {
   const M = PROFILE_ASSISTANT_MESSAGES;
   return readGuarded(
     {
@@ -194,7 +195,8 @@ function readEdit(reply: ModelReply, saved: ProfileContent | null, context: Omit
         // A left-out detail the owner did not type is dropped.
         const named = typedIn(ctx.instruction);
         const leftOut = (parsed.leftOut ?? []).filter((item) => leftOutTyped([item], named));
-        return buildReply(parsed.set ?? {}, leftOut, saved, { ...ctx, from: reply.from ?? [] });
+        const heard = { instruction: ctx.instruction, today: ctx.today ?? "", from: reply.from ?? [], earlier: ctx.earlierFrom ?? [] };
+        return buildReply(parsed.set ?? {}, leftOut, saved, heard);
       },
     },
     reply,

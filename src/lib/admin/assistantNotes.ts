@@ -10,7 +10,7 @@ import type { PickState } from "./assistantQuestion";
 import type { FromEntry, ModelReply } from "./assistantParse";
 import { checkNote, courseKey } from "./notes";
 import { suggestedKeys } from "./assistantSuggest";
-import { marksOf, readFacts, type FactRecord, type FactsOf, type ReadFactsResult, type ReplyMarks, type WorkedMark } from "./assistantWorkedOut";
+import { marksOf, readSubjectFacts, titleMark, type FactRecord, type FactsOf, type ReadFactsResult, type ReplyMarks, type WorkedMark } from "./assistantWorkedOut";
 import { backsName } from "./assistantWordFit";
 import { mainTopicsOf, placementProblem, TOPIC_MESSAGES } from "./noteTopics";
 import { isObject, isString, isStringList, nullable, oneOf, optional, pick, where } from "./wire";
@@ -177,21 +177,6 @@ const EDIT_FACTS: FactsOf<typeof EDIT> = {
   set: { title: "name", course: "name", text: "drafted", mainTopic: "target" },
   append: "drafted",
 };
-
-function factsRead(facts: FactRecord, values: Record<string, unknown>, heard: Heard): ReadFactsResult {
-  const { instruction: ownerWords, today, from, earlier } = heard;
-  return readFacts({ facts, values, from, earlier, ownerWords, today, subject: "note" });
-}
-
-// A title is the assistant's to word, so the shared rule does not search the owner's words for it. One the reply quoted
-// words for, spelled out from a typo or a short form, is still marked with them. Each of its words stands whole in the
-// instruction or is backed by the quoted words: nothing else the owner wrote backs one loosely.
-function titleMark(title: string, heard: Heard): WorkedMark | null {
-  const entry = heard.from.find((item) => item.field === "title" && item.words.trim() !== "" && saidWhole(item.words, heard.instruction));
-  if (entry === undefined) return null;
-  const rest = (title.match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => !saidWhole(word, heard.instruction));
-  return rest.length > 0 && backsName(rest.join(" "), entry.words) !== null ? { key: "title", words: entry.words } : null;
-}
 
 // A drafted figure marks the title; "Suggested" is left off when every other part of the title is the owner's.
 function onlyFiguresMarked(title: string, figures: readonly WorkedMark[], instruction: string): boolean {
@@ -368,7 +353,7 @@ function buildAdd(parsed: Parsed, notes: readonly NoteSummary[], heard: Heard, n
   const texts = [{ key: "title", text: parsed.title }, { key: "text", text: parsed.text }];
   const drafted = checkDraftedText({ texts, from: heard.from, backing: "", ownerWords: heard.instruction });
   if (drafted.unbacked.length > 0) return UNCLEAR;
-  const read = factsRead(
+  const read = readSubjectFacts("note", 
     ADD_FACTS,
     { title: parsed.title, course: parsed.course || null, text: parsed.text, mainTopic: parsed.mainTopic || null },
     heard,
@@ -441,7 +426,7 @@ function readEdit(
   state: PickState | undefined,
 ): { kind: "message"; message: NoteMessage } | ({ kind: "read" } & EditRead) {
   const ask = (reply: NoteMessage) => ({ kind: "message" as const, message: reply });
-  const read = factsRead({ set: EDIT_FACTS.set as FactRecord }, { set: parsed.set }, heard);
+  const read = readSubjectFacts("note", { set: EDIT_FACTS.set as FactRecord }, { set: parsed.set }, heard);
   if (isAsked(read, "mainTopic")) return ask(message("ask", unreadThen(read, "mainTopic", mainTopicQuestion(mainsBut(notes, found.id)))));
   const set = read.values.set as Parsed["set"];
   const named = (set.mainTopic ?? "").trim();
@@ -524,7 +509,7 @@ async function buildReply(
 
   if (parsed.target.trim() === "" || parsed.target.length > 200) return UNCLEAR;
   // The target is the owner's own words or quoted ones.
-  const heardTarget = factsRead(
+  const heardTarget = readSubjectFacts("note", 
     { target: "target", targetCourse: "target" },
     { target: parsed.target, targetCourse: parsed.targetCourse || null },
     heard,

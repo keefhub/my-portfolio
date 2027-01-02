@@ -231,9 +231,6 @@ test("E2E-07: a value the owner did not type, a wrong shape or a cut-off reply i
   expect(markedJson.edit.suggested).toEqual(["headline"]);
   expect(await profileOf(request)).toEqual({ profile: PR1 });
   const rows: [string, unknown][] = [
-    ["change my email to keith@example.org", editReply({ email: "keith@example.net" })],
-    ["set my resume link to /cv.pdf", editReply({ resumeLink: "/other.pdf" })],
-    ["add LinkedIn https://linkedin.com/in/keith", editReply({ social: [{ label: "LinkedIn", url: "https://linkedin.com/in/other" }] })],
     ["add an about paragraph: I love testing", editReply({ addAbout: ["I love testing and have 10 years of it"] })],
     ["add an about line, see the blog", editReply({ addAbout: ["See https://blog.example.com"] })],
     [HEAD1, editReply({ photo: "/x.png" })],
@@ -242,7 +239,6 @@ test("E2E-07: a value the owner did not type, a wrong shape or a cut-off reply i
     [HEAD1, editReply({ nickname: "K" })],
     [HEAD1, editReply({ headline: "Full-Stack Engineer 🚀" })],
     [HEAD1, editReply({ headline: "Full-Stack Engineer" }, ["a", "b", "c", "d", "e", "f"])],
-    [HEAD1, editReply({ headline: "Full-Stack Engineer" }, ["my phone number"])],
     [HEAD1, '{"kind":"profile-edit","set":{"headline":"Full-Stack Eng'],
   ];
   for (const [instruction, reply] of rows) {
@@ -250,6 +246,23 @@ test("E2E-07: a value the owner did not type, a wrong shape or a cut-off reply i
     expect(r.json, JSON.stringify(reply)).toEqual(message("unclear", UNCLEAR));
     expect(await profileOf(request)).toEqual({ profile: PR1 });
   }
+  const asked: [string, unknown, string][] = [
+    ["change my email to keith@example.org", editReply({ email: "keith@example.net" }), "What is the email address of this profile?"],
+    ["set my resume link to /cv.pdf", editReply({ resumeLink: "/other.pdf" }), "What is the resume link of this profile?"],
+    [
+      "add LinkedIn https://linkedin.com/in/keith",
+      editReply({ social: [{ label: "LinkedIn", url: "https://linkedin.com/in/other" }] }),
+      "What is the LinkedIn address of this profile?",
+    ],
+  ];
+  for (const [instruction, reply, text] of asked) {
+    const r = await ask(request, instruction, reply);
+    expect(r.json, JSON.stringify(reply)).toEqual(message("ask", text));
+    expect(await profileOf(request)).toEqual({ profile: PR1 });
+  }
+  const dropped = await ask(request, HEAD1, editReply({ headline: "Full-Stack Engineer" }, ["my phone number"]));
+  expect(dropped.json).toEqual({ kind: "profile-edit", edit: { before: PR1, after: HEADAFTER, note: null } });
+  expect(await profileOf(request)).toEqual({ profile: PR1 });
   const tm = await ask(request, "change my headline to Engineer ™ Lead", editReply({ headline: "Engineer ™ Lead" }));
   expect(tm.json).toMatchObject({ kind: "profile-edit", edit: { after: { headline: "Engineer ™ Lead" } } });
 });

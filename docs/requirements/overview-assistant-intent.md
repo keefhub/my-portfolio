@@ -32,6 +32,7 @@ The owner alone, signed in to the admin panel, on desktop or phone, several time
 - Every save goes through the panel's existing saves, so their rules (validation, saved versions, searching set-up) apply unchanged.
 - Text it writes is plain and specific to the instruction: no filler, no emoji, no invented facts, nothing the owner did not ask for.
 - The owner's instruction and the records the assistant reads or changes are sent to Anthropic's Claude API, the provider Ask already uses, and nowhere else.
+- Amended 2027-01-02: a value may be worked out from the owner's words and is then marked with those words; this replaces the exact-words rule (`assistant-understands-free-wording-intent.md` §4).
 
 ### 2.5 What happens when it goes wrong
 

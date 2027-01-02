@@ -1,13 +1,14 @@
-import { message, readGuarded, typedChecks } from "./assistantReader";
+import { message, readGuarded } from "./assistantReader";
 import { monthOfWords, monthText } from "./assistantMonth";
 import { matchSource, sourceQuestion, type Source } from "./assistantMoneySource";
-import { missingQuestion, pickFrom } from "./assistantQuestion";
-import { numberTokens, which, wordTyped } from "./assistantText";
+import { factQuestion, pickFrom } from "./assistantQuestion";
+import { which } from "./assistantText";
+import { marksOf, readFacts, type FactsOf, type ReadFactsResult, type ReplyMarks, type WorkedMark } from "./assistantWorkedOut";
 import { cashCurrency, checkSpendingEntry, currentSpendingMonth, spendingProblemMessage, spendingMonthReason, type SpendingAmount, type SpendingCard } from "./spending";
 import type { SubscriptionCurrency } from "./subscriptions";
-import type { ModelReply } from "./assistantParse";
+import type { FromEntry, ModelReply } from "./assistantParse";
 import type { ReaderContext, ReplyFamily } from "./assistantFamily";
-import { missingFacts, suggestedKeys } from "./assistantSuggest";
+import { SUGGEST_FIELDS, missingFacts, suggestedKeys } from "./assistantSuggest";
 import { checkIncome, incomeProblemMessage, type Income } from "./subscriptionIncome";
 import { isNumber, isString, literal, nullable, shape } from "./wire";
 
@@ -33,7 +34,10 @@ export type SpendEditProposal = {
   suggested?: string[];
 };
 
-export type MoneyReply = { kind: "income-set"; edit: IncomeEditProposal } | { kind: "spend-set"; edit: SpendEditProposal } | MoneyMessage;
+export type MoneyReply =
+  | { kind: "income-set"; edit: IncomeEditProposal; marks?: ReplyMarks }
+  | { kind: "spend-set"; edit: SpendEditProposal; marks?: ReplyMarks }
+  | MoneyMessage;
 
 export const MONEY_MESSAGES = {
   unclearIncome: "The assistant could not prepare an income change from that. Nothing was changed. Try rewording it.",
@@ -52,34 +56,57 @@ const DEFAULT_CURRENCY = "SGD";
 
 const READ = shape({ kind: literal("income-set"), amount: nullable(isNumber), currency: nullable(isString) });
 
-function buildIncome(parsed: { amount: number | null; currency: string | null }, income: Income | null, instruction: string): MoneyReply {
-  const { amount } = parsed;
-  const facts = missingFacts("income", { amount, currency: parsed.currency });
-  if (amount === null || facts.length > 0) return message("ask", missingQuestion("monthly income", null, facts.length > 0 ? facts : ["amount"]));
-  const typedCurrency = parsed.currency === null ? null : parsed.currency.trim().toUpperCase();
-  const currency = typedCurrency ?? DEFAULT_CURRENCY;
+const INCOME_FACTS: FactsOf<typeof READ> = { kind: "plain", amount: "number", currency: "choice" };
+
+// The needed facts that are absent or not understood, in the section's field order.
+function askedFacts(subject: "income" | "spending", read: ReadFactsResult): string[] {
+  const missing = new Set([...missingFacts(subject, read.values as { amount?: number }), ...read.unread.map(({ key }) => key)]);
+  return Object.keys(SUGGEST_FIELDS[subject]).filter((key) => missing.has(key));
+}
+
+function buildIncome(read: ReadFactsResult, income: Income | null, instruction: string): MoneyReply {
+  const values = read.values as { amount?: number | null; currency?: string | null };
+  const amount = values.amount ?? null;
+  const asked = askedFacts("income", read);
+  if (amount === null || asked.length > 0 || read.unread.length > 0) {
+    return message("ask", factQuestion("monthly income", null, read.unread, asked));
+  }
+  const given = values.currency?.trim().toUpperCase() ?? null;
+  const currency = given ?? DEFAULT_CURRENCY;
   const problems: { amount?: string; currency?: string } = {};
   const amountCheck = checkIncome({ amount, currency: DEFAULT_CURRENCY });
   if (!amountCheck.ok) problems.amount = incomeProblemMessage(amountCheck.problem);
   const currencyCheck = checkIncome({ amount: 0, currency });
   if (!currencyCheck.ok) problems.currency = incomeProblemMessage(currencyCheck.problem);
-  const suggested = suggestedKeys("income", { amount, currency }, instruction);
+  // A currency the reply does not name takes the default, which is marked unless the owner typed it.
+  const suggested = given === null ? suggestedKeys("income", { currency }, instruction) : read.suggested;
   return {
     kind: "income-set",
     edit: { before: income, after: { amount, currency }, problems, ...(suggested.length > 0 ? { suggested } : {}) },
+    ...marksOf(read.worked),
   };
 }
 
-export function readIncomeReply(reply: ModelReply, income: Income | null, context: { instruction: string }): MoneyReply {
-  return readGuarded(
+type IncomeContext = { instruction: string; today?: string; earlierFrom?: readonly FromEntry[] };
+
+export function readIncomeReply(reply: ModelReply, income: Income | null, context: IncomeContext): MoneyReply {
+  return readGuarded<IncomeContext, { amount: number | null; currency: string | null }, MoneyReply>(
     {
       parse: ({ value }) => (READ(value) ? value : null),
       texts: (parsed) => (parsed.currency === null ? [] : [parsed.currency]),
-      typed: (parsed, ctx) =>
-        (parsed.amount === null || numberTokens(ctx.instruction).includes(parsed.amount)) &&
-        (parsed.currency === null || wordTyped(parsed.currency, ctx.instruction)),
       unclear: message("unclear", MONEY_MESSAGES.unclearIncome),
-      build: (parsed, ctx): MoneyReply => buildIncome(parsed, income, ctx.instruction),
+      build: (parsed, ctx): MoneyReply => {
+        const read = readFacts({
+          facts: INCOME_FACTS,
+          values: parsed,
+          from: reply.from ?? [],
+          earlier: ctx.earlierFrom ?? [],
+          ownerWords: ctx.instruction,
+          today: ctx.today ?? "",
+          subject: "income",
+        });
+        return buildIncome(read, income, ctx.instruction);
+      },
     },
     reply,
     context,
@@ -98,12 +125,15 @@ const SPEND_READ = shape({
 
 type SpendParsed = { source: string | null; month: string | null; amount: number | null; currency: string | null };
 
+const SPEND_FACTS: FactsOf<typeof SPEND_READ> = { kind: "plain", source: "target", month: "month", amount: "number", currency: "choice" };
+
 // What is known once the card and the month are resolved; the stored amount is read next, outside the unclear guard.
 type SpendPending = {
   kind: "pending";
   found: Source;
   month: string;
-  monthWord: string;
+  suggested: string[];
+  worked: WorkedMark[];
   amount: number;
   typedCurrency: string | null;
   ownCurrency: SubscriptionCurrency;
@@ -122,29 +152,35 @@ function spendProblems(pending: SpendPending): { amount?: string; month?: string
   return problems;
 }
 
-function buildSpend(parsed: SpendParsed, data: { cards: SpendingCard[]; income: Income | null }, ctx: ReaderContext): MoneyReply | SpendPending {
-  const found = parsed.source === null ? { kind: "none" as const } : pickFrom(matchSource(parsed.source, data.cards), ctx);
+function buildSpend(read: ReadFactsResult, data: { cards: SpendingCard[]; income: Income | null }, ctx: ReaderContext): MoneyReply | SpendPending {
+  const values = read.values as Partial<SpendParsed>;
+  const found = values.source == null ? { kind: "none" as const } : pickFrom(matchSource(values.source, data.cards), ctx);
   if (found.kind === "many") return message("ambiguous", which("card", found.labels, true));
   if (found.kind === "none") return message("ask", sourceQuestion("spending amount", null, data.cards));
-  if (parsed.amount === null) return message("ask", missingQuestion("spending", found.item.label, ["amount"]));
-  const word = parsed.month === null ? null : parsed.month.trim();
-  const month = word === null ? currentSpendingMonth(ctx.today) : monthOfWords(word, ctx.today);
-  if (month === null) return message("unclear", MONEY_MESSAGES.unclearSpending);
+  const asked = askedFacts("spending", read);
+  const amount = values.amount ?? null;
+  if (amount === null || asked.length > 0 || read.unread.length > 0) {
+    return message("ask", factQuestion("spending", found.item.label, read.unread, asked));
+  }
+  const word = values.month?.trim() || null;
+  const month = word ?? currentSpendingMonth(ctx.today);
   return {
     kind: "pending",
     found: found.item,
     month,
-    monthWord: word ?? monthText(month),
-    amount: parsed.amount,
-    typedCurrency: parsed.currency === null ? null : parsed.currency.trim().toUpperCase(),
+    // A month the reply does not name is the current one, marked unless the owner typed it.
+    suggested: word === null ? suggestedKeys("spending", { month: monthText(month) }, ctx.instruction) : read.suggested,
+    worked: read.worked,
+    amount,
+    typedCurrency: values.currency?.trim().toUpperCase() ?? null,
     ownCurrency: found.item.currency ?? cashCurrency(data.income),
   };
 }
 
-function finishSpend(pending: SpendPending, amounts: readonly SpendingAmount[], instruction: string): MoneyReply {
+function finishSpend(pending: SpendPending, amounts: readonly SpendingAmount[]): MoneyReply {
   const problems = spendProblems(pending);
   const stored = amounts.find((entry) => entry.source === pending.found.source && entry.month === pending.month);
-  const suggested = suggestedKeys("spending", { month: pending.monthWord }, instruction);
+  const { suggested, worked } = pending;
   return {
     kind: "spend-set",
     edit: {
@@ -157,36 +193,42 @@ function finishSpend(pending: SpendPending, amounts: readonly SpendingAmount[], 
       problems,
       ...(suggested.length > 0 ? { suggested } : {}),
     },
+    ...marksOf(worked),
   };
 }
 
 // The cards and income are read outside the unclear guard; the amounts only for a valid month, so a failed read reaches the caller.
 async function readSpending(reply: ModelReply, ctx: ReaderContext): Promise<MoneyReply> {
   const data = await ctx.readMoneyData();
-  const checks = typedChecks(ctx.instruction, "strict");
   const built = readGuarded<ReaderContext, SpendParsed, MoneyReply | SpendPending>(
     {
       parse: ({ value }) => (SPEND_READ(value) ? value : null),
       texts: (parsed) => [parsed.source, parsed.month, parsed.currency].filter((text): text is string => text !== null),
-      typed: (parsed, c) =>
-        (parsed.amount === null || numberTokens(c.instruction).includes(parsed.amount)) &&
-        (parsed.month === null || wordTyped(parsed.month, c.instruction)) &&
-        (parsed.source === null || checks.target(parsed.source)) &&
-        (parsed.currency === null || wordTyped(parsed.currency, c.instruction)),
       unclear: message("unclear", MONEY_MESSAGES.unclearSpending),
-      build: (parsed, c) => buildSpend(parsed, data, c),
+      build: (parsed, c) => {
+        const read = readFacts({
+          facts: SPEND_FACTS,
+          values: parsed,
+          from: reply.from ?? [],
+          earlier: c.earlierFrom ?? [],
+          ownerWords: c.instruction,
+          today: c.today,
+          subject: "spending",
+        });
+        return buildSpend(read, data, c);
+      },
     },
     reply,
     ctx,
   );
   if (built.kind !== "pending") return built;
-  if (spendingMonthReason(built.month) !== null) return finishSpend(built, [], ctx.instruction);
-  return finishSpend(built, await ctx.readSpendingAmounts(Number(built.month.slice(0, 4))), ctx.instruction);
+  if (spendingMonthReason(built.month) !== null) return finishSpend(built, []);
+  return finishSpend(built, await ctx.readSpendingAmounts(Number(built.month.slice(0, 4))));
 }
 
 export const moneyFamily: ReplyFamily<MoneyReply> = {
-  kinds: ["income-set", "spend-set"],
   cutOffKinds: ["income-set", "spend-set"],
+  facts: { "income-set": INCOME_FACTS, "spend-set": SPEND_FACTS },
   async read(reply, ctx: ReaderContext) {
     if (reply.kind === "spend-set") return readSpending(reply, ctx);
     const { income } = await ctx.readMoneyData();

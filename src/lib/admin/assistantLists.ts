@@ -11,17 +11,27 @@ import {
   type ListSection,
   type SectionContent,
 } from "@/lib/admin/assistantListSections";
-import { isLeftOut, proseSafe, readAddValues, readSetValues, stringsOf, valuesTyped } from "@/lib/admin/assistantListFields";
+import {
+  rowValues,
+  sectionDraftMarks,
+  isLeftOut,
+  readAddValues,
+  readSectionFacts,
+  readSetValues,
+  readTarget,
+  stringsOf,
+} from "@/lib/admin/assistantListFields";
 import { kindSection, listKinds, namedByKind, parsedReply, type ParsedListReply } from "@/lib/admin/assistantListKinds";
-import { findTarget, notFoundText, nothingText, readGuardedAsync, type Found } from "@/lib/admin/assistantReader";
-import type { ModelReply } from "@/lib/admin/assistantParse";
+import { findTarget, heardOf, keptLeftOut, notFoundText, nothingText, readGuardedAsync, type Found, type Heard } from "@/lib/admin/assistantReader";
+import type { FromEntry, ModelReply } from "@/lib/admin/assistantParse";
+import { marksOf, suggestedBeside, type FactRecord, type ReadFactsResult, type ReplyMarks, type WorkedMark } from "@/lib/admin/assistantWorkedOut";
 import type { ReaderContext, RecordLoaders, ReplyFamily } from "@/lib/admin/assistantFamily";
-import { missingQuestion, pickFrom } from "@/lib/admin/assistantQuestion";
+import { factQuestion, missingQuestion, pickFrom } from "@/lib/admin/assistantQuestion";
 import type { PickState } from "@/lib/admin/assistantQuestion";
 import { isString } from "@/lib/admin/wire";
-import { missingFacts, suggestSubject, suggestedKeys } from "@/lib/admin/assistantSuggest";
-import type { SuggestValue } from "@/lib/admin/assistantSuggest";
-import { DEFAULT_LIST_UNCLEAR } from "@/lib/admin/assistantSectionKit";
+import { SUGGEST_FIELDS, missingFacts, suggestedKeys } from "@/lib/admin/assistantSuggest";
+import type { SuggestSubject, SuggestValue } from "@/lib/admin/assistantSuggest";
+import { DEFAULT_LIST_UNCLEAR, fieldKeys } from "@/lib/admin/assistantSectionKit";
 import type { ListProblems, ResolveResult, SectionLoaders } from "@/lib/admin/assistantSectionKit";
 
 // Turns the model's reply about one experience entry, project, tech stack category or certification into a checked
@@ -43,8 +53,8 @@ export type ListMessage = {
   text: string;
 };
 export type ListReply =
-  | { kind: "list-add"; section: ListSection; proposal: ListAddProposal }
-  | { kind: "list-edit"; section: ListSection; edit: ListEditProposal }
+  | { kind: "list-add"; section: ListSection; proposal: ListAddProposal; marks?: ReplyMarks }
+  | { kind: "list-edit"; section: ListSection; edit: ListEditProposal; marks?: ReplyMarks }
   | { kind: "list-delete"; section: ListSection; deletion: ListDeletion }
   | ListMessage;
 export type ListAddReply = Extract<ListReply, { kind: "list-add" }>;
@@ -121,7 +131,7 @@ type SectionParts = Parts & { section: ListSection };
 type Parts = { kind: "list-add" | "list-edit" | "list-delete"; target: string | null; values: Record<string, unknown>; leftOut: string[] };
 
 // The left-out details, the target and the values of a reply, or null when any of them does not fit.
-function readParts(kind: Parts["kind"], section: ListSection, raw: Record<string, unknown>): Parts | null {
+function readParts(kind: Parts["kind"], section: ListSection, raw: Record<string, unknown>, from: readonly FromEntry[]): Parts | null {
   const { leftOutOnDelete } = sectionOf(section).rules;
   let leftOut: string[] = [];
   if ((kind !== "list-delete" || leftOutOnDelete) && raw.leftOut !== undefined) {
@@ -129,19 +139,19 @@ function readParts(kind: Parts["kind"], section: ListSection, raw: Record<string
     leftOut = raw.leftOut;
   }
   if (kind === "list-add") {
-    const values = readAddValues(section, raw.fields);
+    const values = readAddValues(section, raw.fields, from);
     return values === null ? null : { kind, target: null, values, leftOut };
   }
   if (!isString(raw.target)) return null;
-  const values = kind === "list-edit" ? readSetValues(section, raw.set) : {};
+  const values = kind === "list-edit" ? readSetValues(section, raw.set, from) : {};
   return values === null ? null : { kind, target: raw.target, values, leftOut };
 }
 
 // Step 1, parse: the parts of a reply that was typed in the instruction, or null when the reply is unclear.
-function listParts(section: ListSection | null, body: Record<string, unknown> | null): SectionParts | null {
+function listParts(section: ListSection | null, body: Record<string, unknown> | null, from: readonly FromEntry[]): SectionParts | null {
   const kind = body === null ? null : listKindOf(body);
   if (section === null || kind === null || body === null) return null;
-  const parts = readParts(kind, section, body);
+  const parts = readParts(kind, section, body, from);
   return parts === null ? null : { ...parts, section };
 }
 
@@ -162,71 +172,117 @@ async function resolveValues(
   return resolve === undefined ? { kind: "values", values } : resolve(values, { stored, loaders, today, instruction });
 }
 
-// Step 3, build the answer for an entry or a new one; null when the reply's prose carries numbers or links nobody typed.
-async function buildReply(
-  section: ListSection,
-  parts: Parts,
-  instruction: string,
-  entries: readonly ListItem[],
-  located: Found<ListItem>,
-  loaders: SectionLoaders,
-  today: string,
-): Promise<ListReply | null> {
-  const messages = listMessages(section);
-  const { label, prose, disambiguate } = sectionOf(section);
-  const { kind, target, leftOut } = parts;
-  let { values } = parts;
-  const note = leftOut.length > 0 ? messages.leftOut(leftOut) : null;
+// The one question for the parts not understood and the facts missing, in the section's field order; null when there are none.
+function askFacts(
+  noun: string,
+  subject: SuggestSubject,
+  label: string | null,
+  missing: readonly string[],
+  read: ReadFactsResult | null,
+): ListMessage | null {
+  // A current job nothing backs is asked as its end month.
+  const named = (key: string): string => (key === "current" ? "end" : key);
+  const unread = (read?.unread ?? []).map(({ key, words }) => ({ key: named(key), words }));
+  const facts = new Set([...missing, ...(read?.absent ?? []), ...unread.map(({ key }) => key)].map(named));
+  if (facts.size === 0) return null;
+  const order = Object.keys(SUGGEST_FIELDS[subject]);
+  const rank = (key: string): number => (order.includes(key) ? order.indexOf(key) : order.length);
+  const asked = [...facts].sort((a, b) => rank(a) - rank(b));
+  return { kind: "message", reason: "ask", text: factQuestion(noun, label, unread, asked) };
+}
 
-  if (target === null) {
-    const subject = suggestSubject(section);
-    const { suggestDefaults, askAmong, askTogether } = sectionOf(section);
-    const withDefaults: Record<string, unknown> = { ...values };
-    const defaults = typeof suggestDefaults === "function" ? suggestDefaults(today) : suggestDefaults;
-    for (const [key, text] of Object.entries(defaults ?? {})) {
-      const value = withDefaults[key];
-      if (value === undefined || value === null || (typeof value === "string" && value.trim() === "")) withDefaults[key] = text;
+// The marks of the drafted texts, or null when one carries a figure or link with no basis.
+function entryDraftMarks(section: ListSection, values: Record<string, unknown>, stored: SectionContent | null, heard: Heard): WorkedMark[] | null {
+  const { prose } = sectionOf(section);
+  const storedText = (key: string): string => (stored === null ? "" : prose(stored, key));
+  return sectionDraftMarks(section, values, `${storedText("description")} ${storedText("details")}`, heard);
+}
+
+type Defaulted = { values: Record<string, unknown>; defaulted: Record<string, string> };
+
+// The values of a new entry with the section's defaults put where nothing was given.
+function withSuggestDefaults(section: ListSection, values: Record<string, unknown>, today: string): Defaulted {
+  const { suggestDefaults } = sectionOf(section);
+  const filledIn: Defaulted = { values: { ...values }, defaulted: {} };
+  const defaults = typeof suggestDefaults === "function" ? suggestDefaults(today) : suggestDefaults;
+  for (const [key, text] of Object.entries(defaults ?? {})) {
+    const value = filledIn.values[key];
+    if (value === undefined || value === null || (typeof value === "string" && value.trim() === "")) {
+      filledIn.values[key] = text;
+      filledIn.defaulted[key] = text;
     }
-    const reduced: Record<string, SuggestValue> = {};
-    for (const [key, value] of Object.entries(withDefaults)) {
-      if (value === null || typeof value === "string" || typeof value === "number" || (Array.isArray(value) && value.every(isString))) {
-        reduced[key] = value as SuggestValue;
-      }
+  }
+  return filledIn;
+}
+
+// The needed facts a new entry lacks, all of a pair asked together.
+function neededFacts(section: ListSection, values: Record<string, unknown>): string[] {
+  const { askAmong, askTogether } = sectionOf(section);
+  const reduced: Record<string, SuggestValue> = {};
+  for (const [key, value] of Object.entries(values)) {
+    if (value === null || typeof value === "string" || typeof value === "number" || (Array.isArray(value) && value.every(isString))) {
+      reduced[key] = value as SuggestValue;
     }
-    if (subject !== null) {
-      const among = askAmong?.(withDefaults);
-      let facts = missingFacts(subject, reduced, among);
-      if (askTogether === true && among !== undefined && facts.length > 0 && facts[0] === among[0]) facts = [...among];
-      if (facts.length > 0) {
-        const d = sectionOf(section);
-        const name = d.name(d.blank(withDefaults)).trim();
-        return { kind: "message", reason: "ask", text: missingQuestion(d.noun, name === "" ? null : name, facts) };
-      }
-    }
-    const resolved = await resolveValues(section, withDefaults, null, loaders, today, instruction);
-    if (resolved.kind === "message") return resolved.message;
-    const built = resolved.values;
-    if (!proseSafe(section, built, () => instruction)) return null;
-    const proposal: ListAddProposal = { ...buildAdd(section, built, entries), note };
-    const suggested = subject === null ? [] : suggestedKeys(subject, reduced, instruction);
-    if (suggested.length > 0) proposal.suggested = suggested;
-    return { kind: "list-add", section, proposal };
   }
-  if (located.kind === "none") return { kind: "message", reason: "not-found", text: messages.notFound(target.trim()) };
-  if (located.kind === "many") {
-    const contents = located.items.map((entry) => entry.content);
-    return { kind: "message", reason: "ambiguous", text: messages.which(disambiguate?.(contents) ?? contents.map(label)) };
-  }
-  const entry = located.item;
-  if (kind === "list-delete") {
-    const { dependents } = sectionOf(section);
-    const lines = dependents === undefined ? undefined : await dependents(entry, loaders);
-    return { kind: "list-delete", section, deletion: { entryId: entry.id, before: entry.content, ...(lines === undefined ? {} : { dependents: lines }) } };
-  }
-  const resolved = await resolveValues(section, values, entry.content, loaders, today, instruction);
+  const among = askAmong?.(values);
+  const facts = missingFacts(section, reduced, among);
+  return askTogether === true && among !== undefined && facts.length > 0 && facts[0] === among[0] ? [...among] : facts;
+}
+
+// Step 3, a new entry; null when the reply's prose carries numbers or links nobody typed.
+async function buildNewEntry(
+  section: ListSection,
+  values: Parts["values"],
+  note: string | null,
+  heard: Heard,
+  entries: readonly ListItem[],
+  loaders: SectionLoaders,
+): Promise<ListReply | null> {
+  const { instruction, today } = heard;
+  const subject: SuggestSubject = section;
+  const read = readSectionFacts(section, "add", values, heard);
+  const { values: withDefaults, defaulted } = withSuggestDefaults(section, read.values, today);
+  const facts = neededFacts(section, withDefaults);
+  const d = sectionOf(section);
+  const name = d.name(d.blank(withDefaults)).trim();
+  const question = askFacts(d.noun, subject, name === "" ? null : name, facts, read);
+  if (question !== null) return question;
+  const resolved = await resolveValues(section, withDefaults, null, loaders, today, instruction);
   if (resolved.kind === "message") return resolved.message;
-  values = resolved.values;
-  if (!proseSafe(section, values, (key) => `${instruction} ${prose(entry.content, key)}`)) return null;
+  const built = resolved.values;
+  const drafted = entryDraftMarks(section, built, null, heard);
+  if (drafted === null) return null;
+  const proposal: ListAddProposal = { ...buildAdd(section, built, entries), note };
+  // A default put in after the reading is marked unless the owner typed it.
+  const marked = [...read.suggested, ...suggestedKeys(subject, defaulted, instruction)];
+  const worked = [...read.worked, ...drafted];
+  const keys = Object.keys(SUGGEST_FIELDS[subject]).filter((key) => marked.includes(key));
+  const suggested = suggestedBeside(keys, worked, rowValues(section, built), instruction);
+  if (suggested.length > 0) proposal.suggested = suggested;
+  return { kind: "list-add", section, proposal, ...marksOf(worked) };
+}
+
+// Step 3, a change to a saved entry; null as for a new one.
+async function buildChangedEntry(
+  section: ListSection,
+  given: Parts["values"],
+  note: string | null,
+  heard: Heard,
+  entries: readonly ListItem[],
+  entry: ListItem,
+  loaders: SectionLoaders,
+): Promise<ListReply | null> {
+  const { instruction, today } = heard;
+  const messages = listMessages(section);
+  const { label } = sectionOf(section);
+  const read = readSectionFacts(section, "set", given, heard);
+  const question = askFacts(sectionOf(section).noun, section, label(entry.content), [], read);
+  if (question !== null) return question;
+  const resolved = await resolveValues(section, read.values, entry.content, loaders, today, instruction);
+  if (resolved.kind === "message") return resolved.message;
+  const { values } = resolved;
+  const drafted = entryDraftMarks(section, values, entry.content, heard);
+  if (drafted === null) return null;
   const built = buildEdit(section, entry.content, values, entries, entry.id);
   if (built.missing !== null) {
     return { kind: "message", reason: "not-found", text: messages.missing(built.missing, label(entry.content)) };
@@ -238,7 +294,37 @@ async function buildReply(
     return { kind: "message", reason: "nothing", text: messages.nothing };
   }
   const { problems, duplicates } = built;
-  return { kind: "list-edit", section, edit: { entryId: entry.id, before: entry.content, after: built.after, problems, duplicates, note } };
+  const edit = { entryId: entry.id, before: entry.content, after: built.after, problems, duplicates, note };
+  return { kind: "list-edit", section, edit, ...marksOf([...read.worked, ...drafted]) };
+}
+
+// Step 3, build the answer for an entry or a new one.
+async function buildReply(
+  section: ListSection,
+  parts: Parts,
+  heard: Heard,
+  entries: readonly ListItem[],
+  located: Found<ListItem>,
+  loaders: SectionLoaders,
+): Promise<ListReply | null> {
+  const messages = listMessages(section);
+  const { label, disambiguate } = sectionOf(section);
+  const { kind, target, values, leftOut } = parts;
+  const note = leftOut.length > 0 ? messages.leftOut(leftOut) : null;
+
+  if (target === null) return buildNewEntry(section, values, note, heard, entries, loaders);
+  if (located.kind === "none") return { kind: "message", reason: "not-found", text: messages.notFound(target.trim()) };
+  if (located.kind === "many") {
+    const contents = located.items.map((entry) => entry.content);
+    return { kind: "message", reason: "ambiguous", text: messages.which(disambiguate?.(contents) ?? contents.map(label)) };
+  }
+  const entry = located.item;
+  if (kind === "list-delete") {
+    const { dependents } = sectionOf(section);
+    const lines = dependents === undefined ? undefined : await dependents(entry, loaders);
+    return { kind: "list-delete", section, deletion: { entryId: entry.id, before: entry.content, ...(lines === undefined ? {} : { dependents: lines }) } };
+  }
+  return buildChangedEntry(section, values, note, heard, entries, entry, loaders);
 }
 
 // The sections that answer a request about more than one entry with a text of their own.
@@ -250,8 +336,27 @@ const MANY = LIST_SECTIONS.flatMap((section) => {
 // The kinds the sections name their changes with.
 const modelKinds = LIST_SECTIONS.flatMap((section) => sectionOf(section).modelKinds ?? []);
 
+// How each key of one list kind is read: a section's own kinds by its fields, the generic ones by those of every section
+// the reply may name, and a request about more than one entry holds nothing.
+function kindFacts(kind: string): FactRecord {
+  const own = kindSection(kind);
+  const sections = own === null ? NAMED_SECTIONS : [own];
+  const on = (half: "add" | "set"): FactRecord =>
+    Object.fromEntries(
+      sections.flatMap((section) =>
+        sectionOf(section).fields.flatMap((field) => fieldKeys([field], half).map((key) => [key, field.fact])),
+      ),
+    );
+  const parsed = parsedReply({ kind })?.body.kind;
+  if (parsed === "list-add") return on("add");
+  return parsed === "list-edit" ? { target: "target", set: on("set") } : { target: "target" };
+}
+
 export const listFamily: ReplyFamily<ListReply> = {
-  kinds: [...listKinds, ...MANY.map((many) => many.kind)],
+  facts: Object.fromEntries([
+    ...listKinds.map((kind): [string, FactRecord] => [kind, kindFacts(kind)]),
+    ...MANY.map((many): [string, FactRecord] => [many.kind, {}]),
+  ]),
   cutOffKinds: modelKinds.flatMap((kinds) =>
     kinds.cutOff === true ? [kinds.add, kinds.edit, kinds.delete, ...(kinds.many === undefined ? [] : [kinds.many.kind])] : [],
   ),
@@ -276,32 +381,41 @@ export async function readListReply(
     readListEntries(section: ListSection): Promise<readonly ListItem[]>;
     readPayersForAssistant?: RecordLoaders["readPayersForAssistant"];
     readMoneyData?: RecordLoaders["readMoneyData"];
+    earlierFrom?: readonly FromEntry[];
   } & Partial<PickState>,
 ): Promise<ListReply> {
   const parsed = parsedReply(reply.value);
   const section = parsed === null ? null : replySection(parsed);
   const entries = section === null ? [] : await context.readListEntries(section);
-  const early = section === null || parsed === null ? null : listParts(section, parsed.body);
+  const from = reply.from ?? [];
   // A reply cut off after its kind is unclear in the words of the section the kind names.
   const unclearOf = section ?? kindSection(reply.kind);
   const unclear: ListMessage = { kind: "message", reason: "unclear", text: unclearOf === null ? DEFAULT_LIST_UNCLEAR : listMessages(unclearOf).unclear };
   return readGuardedAsync(
     {
       safe: false,
-      parse: () => listParts(section, parsed === null ? null : parsed.body),
+      parse: () => listParts(section, parsed === null ? null : parsed.body, from),
       texts: partsTexts,
-      typed: ({ section, kind, values, target, leftOut }, ctx) => {
-        // A blank target of a section that reads it as finding nothing is not checked as typed words.
-        const blank = target !== null && target.trim() === "" && sectionOf(section).rules.findOptions(kind === "list-delete").blankFindsNothing;
-        return valuesTyped(section, values, blank ? null : target, leftOut, ctx.instruction);
-      },
+      // What nobody typed is asked about; only an unreadable target is unclear here. A blank target of a section that
+      // reads it as finding nothing is not a wrong one.
+      typed: ({ section, kind, target }) =>
+        target === null ||
+        (target.length <= 200 && (target.trim() !== "" || sectionOf(section).rules.findOptions(kind === "list-delete").blankFindsNothing)),
       unclear,
-      build: async ({ section, ...parts }, ctx): Promise<ListReply> => {
+      build: async ({ section, ...given }, ctx): Promise<ListReply> => {
+        const heard = heardOf(ctx, from);
+        // A left-out detail the owner did not type is dropped, and the target is the owner's own words or quoted ones.
+        let parts: Parts = { ...given, leftOut: keptLeftOut(given.leftOut, ctx.instruction) };
+        if (parts.target !== null) {
+          const target = readTarget(section, parts.target, heard);
+          if (target === null) return { kind: "message", reason: "ask", text: missingQuestion(sectionOf(section).noun, null, ["name"]) };
+          parts = { ...parts, target };
+        }
         // Step 2, locate: the entry a target names (a delete may find differently).
         const state = Array.isArray(context.candidates) ? { pick: context.pick ?? null, candidates: context.candidates } : undefined;
         const located: Found<ListItem> =
           parts.target === null ? { kind: "none" } : pickFrom(findEntry(section, parts.target.trim(), entries, parts.kind === "list-delete"), state);
-        return (await buildReply(section, parts, ctx.instruction, entries, located, context, ctx.today)) ?? unclear;
+        return (await buildReply(section, parts, heard, entries, located, context)) ?? unclear;
       },
     },
     reply,

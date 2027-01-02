@@ -4,7 +4,7 @@ import { approveNoteAdd, approveNoteEdit, confirmNoteDelete, setUpNoteSearching 
 import { NOTE_ASSISTANT_MESSAGES as MESSAGES, needsSearchSetUp } from "@/lib/admin/assistantNotes";
 import type { NoteReply } from "@/lib/admin/assistantNotes";
 import { deleteTopicQuestion } from "@/lib/admin/noteTopics";
-import { Changed, Field, Line, changeOutcome } from "./AssistantCardParts";
+import { Changed, Field, Line, changeOutcome, markOf } from "./AssistantCardParts";
 import type { ChangeCardSpec } from "./AssistantCardParts";
 import styles from "./panel.module.css";
 
@@ -20,7 +20,12 @@ export function noteAddSpec(reply: Reply<"note-add">): ChangeCardSpec {
     body: (
       <>
         <Field name="Title">
-          <Line text={content.title} style="wrap" suggested={reply.proposal.suggested?.includes("title")} />
+          <Line
+            text={content.title}
+            style="wrap"
+            suggested={reply.proposal.suggested?.includes("title")}
+            worked={markOf(reply.marks, "title")}
+          />
         </Field>
         {mainTopic !== undefined && (
           <Field name="Main topic">
@@ -28,10 +33,15 @@ export function noteAddSpec(reply: Reply<"note-add">): ChangeCardSpec {
           </Field>
         )}
         <Field name="Course">
-          <Line text={content.course} style="wrap" />
+          <Line text={content.course} style="wrap" worked={markOf(reply.marks, "course")} />
         </Field>
         <Field name="Text">
-          <Line text={content.text} style="scroll" suggested={reply.proposal.suggested?.includes("text")} />
+          <Line
+            text={content.text}
+            style="scroll"
+            suggested={reply.proposal.suggested?.includes("text")}
+            worked={markOf(reply.marks, "text")}
+          />
         </Field>
         {duplicate && <Line text={MESSAGES.duplicate(content.title, content.course)} />}
         {placement !== undefined && <Line text={MESSAGES.placement[placement]} />}
@@ -59,10 +69,10 @@ export function noteEditSpec(reply: Reply<"note-edit">): ChangeCardSpec {
     body: (
       <>
         <Field name="Title">
-          <Changed before={before.title} after={after.title} style="wrap" />
+          <Changed before={before.title} after={after.title} style="wrap" worked={markOf(reply.marks, "title")} />
         </Field>
         <Field name="Course">
-          <Changed before={before.course} after={after.course} style="wrap" />
+          <Changed before={before.course} after={after.course} style="wrap" worked={markOf(reply.marks, "course")} />
         </Field>
         {move !== undefined && (
           <Field name="Main topic">
@@ -75,7 +85,7 @@ export function noteEditSpec(reply: Reply<"note-edit">): ChangeCardSpec {
           ) : (
             <div className={styles.assistantNoteCompare}>
               <Line text={`Before: ${before.text}`} style="scroll" />
-              <Line text={`After: ${after.text}`} style="scroll" />
+              <Line text={`After: ${after.text}`} style="scroll" worked={markOf(reply.marks, "text")} />
             </div>
           )}
         </Field>

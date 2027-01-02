@@ -1,9 +1,25 @@
-import type { ModelReply } from "./assistantParse";
-import { hasForeignEmoji, hasForeignPictographOrMark, leftOutTyped, normalise as normaliseText, targetTyped, typedExactly, typedIn, typedInLenient } from "./assistantText";
+import type { FromEntry, ModelReply } from "./assistantParse";
+import { hasForeignEmoji, hasForeignPictographOrMark, leftOutTyped, normalise as normaliseText, typedIn } from "./assistantText";
 
-// The steps every model-reply reader shares: the emoji check, the typed-in checks, finding the stored record a reply names,
+// The steps every model-reply reader shares: the emoji check, a reader's own check of what was typed, finding the stored record a reply names,
 // the not-found and nothing-changed words and the safety net around a reader. Relative imports only, so plain Node can
 // load the readers that use it.
+
+// What the owner said in this turn and what the reply quoted of it.
+export type Heard = { instruction: string; today: string; from: readonly FromEntry[]; earlier: readonly FromEntry[] };
+
+export function heardOf(
+  context: { instruction: string; today?: string; earlierFrom?: readonly FromEntry[] },
+  from: readonly FromEntry[] = [],
+): Heard {
+  return { instruction: context.instruction, today: context.today ?? "", from, earlier: context.earlierFrom ?? [] };
+}
+
+// The left-out details the owner typed; any other is dropped.
+export function keptLeftOut(items: readonly string[], instruction: string): string[] {
+  const named = typedIn(instruction);
+  return items.filter((item) => leftOutTyped([item], named));
+}
 
 export function message<R extends string>(reason: R, text: string): { kind: "message"; reason: R; text: string } {
   return { kind: "message", reason, text };
@@ -73,24 +89,6 @@ export async function readGuardedAsync<C extends { instruction: string }, P, R>(
   } catch {
     return guard.unclear;
   }
-}
-
-export type TypedChecks = {
-  named: (value: string) => boolean;
-  exact: (value: string) => boolean;
-  target: (value: string) => boolean;
-  leftOut: (items: readonly string[]) => boolean;
-};
-
-// The typed-in checks of one instruction. Strict: a name that reads as nothing counts only when blank; lenient: it counts as typed.
-export function typedChecks(instruction: string, mode: "strict" | "lenient"): TypedChecks {
-  const named = mode === "strict" ? typedIn(instruction) : typedInLenient(instruction);
-  return {
-    named,
-    exact: typedExactly(instruction),
-    target: (value) => targetTyped(value, named),
-    leftOut: (items) => leftOutTyped(items, named),
-  };
 }
 
 export type Matcher<T> = { equal: (item: T) => boolean; contains: (item: T) => boolean };

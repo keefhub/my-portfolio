@@ -1,13 +1,15 @@
-import { ASSISTANT_MESSAGES, dueDay, readDue } from "@/lib/admin/assistant";
-import type { AssistantServerReply, Due } from "@/lib/admin/assistant";
-import { findTarget, firstProblem, notFoundText, nothingText, readGuarded } from "@/lib/admin/assistantReader";
-import type { ModelReply } from "@/lib/admin/assistantParse";
+import { ASSISTANT_MESSAGES, dueDay, givenDue, isDue, taskSuggested } from "@/lib/admin/assistant";
+import type { AssistantServerReply } from "@/lib/admin/assistant";
+import { findTarget, firstProblem, heardOf, notFoundText, nothingText, readGuarded, type Heard } from "@/lib/admin/assistantReader";
+import type { FromEntry, ModelReply } from "@/lib/admin/assistantParse";
 import type { ReaderContext, ReplyFamily } from "@/lib/admin/assistantFamily";
 import { byLinkKey, byTagKey, linkKey, norm, sameState, stateOf } from "@/lib/admin/assistantTaskState";
 import type { BoardData, LinkRow, TaskCore, TaskState } from "@/lib/admin/assistantTaskState";
-import { pickFrom } from "@/lib/admin/assistantQuestion";
+import { factQuestion, missingQuestion, pickFrom } from "@/lib/admin/assistantQuestion";
 import type { PickState } from "@/lib/admin/assistantQuestion";
-import { which as whichText } from "@/lib/admin/assistantText";
+import { typedIn, which as whichText } from "@/lib/admin/assistantText";
+import { marksOf, readFacts, suggestedBeside, type FactRecord, type FactsOf, type ReadFactsResult } from "@/lib/admin/assistantWorkedOut";
+import { suggestedKeys } from "@/lib/admin/assistantSuggest";
 import { CHECKLIST_ITEM_LIMIT, checkItemText, checklistProblemMessage } from "@/lib/admin/taskChecklist";
 import { LINK_LIMIT, LINK_MESSAGES } from "@/lib/admin/taskLinks";
 import { isTaskRepeat } from "@/lib/admin/taskRepeat";
@@ -50,8 +52,6 @@ export const EDIT_MESSAGES = {
   },
 };
 
-const editKinds: readonly string[] = ["edit", "delete"];
-
 function editReplyOf(value: unknown): Record<string, unknown> | null {
   return isObject(value) && (value.kind === "edit" || value.kind === "delete") ? value : null;
 }
@@ -69,24 +69,22 @@ function rule(text: string): AssistantServerReply {
   return { kind: "message", reason: "rule", text };
 }
 
-function typedName(value: unknown, instruction: string): string | null {
-  if (typeof value !== "string") return null;
+// A name of a stored record that can be looked for: 1 to 200 characters.
+function isName(value: unknown): value is string {
+  if (typeof value !== "string") return false;
   const length = Array.from(value.trim()).length;
-  if (length < 1 || length > 200) return null;
-  return instruction.includes(norm(value)) ? value : null;
+  return length >= 1 && length <= 200;
 }
-
-const isDue = (value: unknown): value is unknown => readDue(value).ok;
 
 // What the model may change about a task, under set; a key it does not name makes the reply unclear.
 const SET = partial({
-  title: isString,
+  title: nullable(isString),
   description: nullable(isString),
-  priority: isString,
+  priority: nullable(isString),
   points: nullable(isNumber),
   due: isDue,
   sprint: nullable(isString),
-  repeats: isTaskRepeat,
+  repeats: nullable(isTaskRepeat),
 });
 
 const EDIT_FIELDS = pick({
@@ -97,31 +95,54 @@ const EDIT_FIELDS = pick({
   addLinks: optional(listOf(shape({ kind: oneOf(["note", "post"]), title: isString }))),
 });
 
-function dueChange(value: unknown): { due: Due } | undefined {
-  const read = readDue(value);
-  return value === undefined || !read.ok ? undefined : { due: read.due };
-}
+// Keys of set that take no null of their own: one stands only beside the words it quoted ("said, not understood").
+const NEVER_EMPTY = ["title", "priority", "repeats"] as const;
+
+// How each key of a task change is read from the owner's words. Links are read one by one (see readLinks).
+const EDIT_FACTS: FactsOf<typeof EDIT_FIELDS> = {
+  set: {
+    title: "name",
+    description: "drafted",
+    priority: "choice",
+    points: "number",
+    due: { fact: "day", row: "dueDate" },
+    sprint: "target",
+    repeats: "choice",
+  },
+  addTags: "plain",
+  removeTags: "plain",
+  addChecklist: { fact: "drafted", row: "checklist" },
+  addLinks: { kind: "plain", title: "target" },
+};
 
 // The board is read only for a reply that is an edit or a delete, with the link choices only when the edit asks for links.
 export const editFamily: ReplyFamily<AssistantServerReply> = {
-  kinds: editKinds,
   cutOffKinds: [],
+  facts: { edit: { name: "target", ...EDIT_FACTS }, delete: { name: "target" } },
   read: (reply, ctx) => readEditReply(reply, ctx),
 };
 
+type EditContext = Pick<ReaderContext, "instruction" | "today" | "readBoard" | "earlierFrom"> & Partial<PickState>;
+
+function factsRead(facts: FactRecord, values: Record<string, unknown>, heard: Heard): ReadFactsResult {
+  const { instruction: ownerWords, today, from, earlier } = heard;
+  return readFacts({ facts, values, from, earlier, ownerWords, today, subject: "task" });
+}
+
+const ask = (text: string): AssistantServerReply => ({ kind: "message", reason: "ask", text });
+
 // The task is found, and a delete answered, before the gate: an edit whose task is not found or is ambiguous answers so
 // whatever its fields hold. The gate then guards the fields of an edit; an error in the build reaches the caller.
-export async function readEditReply(
-  reply: ModelReply,
-  context: Pick<ReaderContext, "instruction" | "today" | "readBoard"> & Partial<PickState>,
-): Promise<AssistantServerReply> {
+export async function readEditReply(reply: ModelReply, context: EditContext): Promise<AssistantServerReply> {
   const parsed = editReplyOf(reply.value);
   if (parsed === null) return UNCLEAR;
   const board = await context.readBoard(needsChoices(parsed));
-  const instruction = norm(context.instruction);
-  const rawName = typedName(parsed.name, instruction);
-  if (rawName === null) return UNCLEAR;
-  const name = rawName.trim();
+  if (!isName(parsed.name)) return UNCLEAR;
+  const heard = heardOf(context, reply.from);
+  // The task is named by the owner's own words, or by the words the reply quoted.
+  const named = factsRead({ name: "target" }, { name: parsed.name }, heard);
+  if (named.absent.length > 0) return ask(missingQuestion("task", null, ["name"]));
+  const name = String(named.values.name).trim();
 
   const state = Array.isArray(context.candidates) ? { pick: context.pick ?? null, candidates: context.candidates } : undefined;
   const found = pickFrom(findTarget(board.tasks, name, { names: (task) => [task.title], label: (task) => task.title, normalise: norm }), state);
@@ -133,25 +154,51 @@ export async function readEditReply(
 
   return readGuarded(
     {
-      parse: () => (EDIT_FIELDS(parsed) ? parsed : null),
+      parse: () => (EDIT_FIELDS(parsed) && editShaped(parsed, heard.from) ? parsed : null),
       texts: ({ set = {}, addTags = [], removeTags = [], addChecklist = [] }) => [
-        ...(set.title !== undefined ? [set.title] : []),
+        ...(typeof set.title === "string" ? [set.title] : []),
         ...(typeof set.description === "string" ? [set.description] : []),
+        ...(typeof set.due === "string" ? [set.due] : []),
         ...addTags,
         ...addChecklist,
         ...removeTags,
       ],
       marks: true,
-      typed: ({ set = {}, addLinks = [] }) =>
-        (typeof set.sprint !== "string" || typedName(set.sprint, instruction) !== null) &&
-        addLinks.every((request) => typedName(request.title, instruction) !== null),
       unclear: UNCLEAR,
       safe: false,
-      build: (fields, ctx): AssistantServerReply => buildEdit(task.id, fields, board, ctx),
+      build: (fields): AssistantServerReply => buildEdit(task.id, fields, board, heard),
     },
     reply,
     context,
   );
+}
+
+type EditFields = typeof EDIT_FIELDS extends Guard<infer T> ? T : never;
+
+// What the shape guard cannot say: no unexplained null, and a sprint or link name that can be looked for.
+function editShaped({ set = {}, addLinks = [] }: EditFields, from: readonly FromEntry[]): boolean {
+  return (
+    NEVER_EMPTY.every((key) => set[key] !== null || from.some((entry) => entry.field === key)) &&
+    (typeof set.sprint !== "string" || isName(set.sprint)) &&
+    addLinks.every((request) => isName(request.title))
+  );
+}
+
+type LinkRequest = NonNullable<EditFields["addLinks"]>[number];
+
+// Each link named by the owner's words, or the one question for the first that is not. Quoted words that name no link
+// stand for one only when one link is asked for.
+function readLinks(requests: readonly LinkRequest[], heard: Heard): LinkRequest[] | AssistantServerReply {
+  const from = heard.from
+    .filter((entry) => entry.field === "addLinks" && (requests.length === 1 || typeof entry.value === "string"))
+    .map((entry) => ({ ...entry, field: "link" }));
+  const links: LinkRequest[] = [];
+  for (const { kind, title } of requests) {
+    const read = factsRead({ link: "target" }, { link: title }, { ...heard, from });
+    if (read.absent.length > 0) return ask(missingQuestion(kind, null, ["name"]));
+    links.push({ kind, title: String(read.values.link) });
+  }
+  return links;
 }
 
 function deletionOf(taskId: string, columnId: string, board: BoardData): AssistantServerReply {
@@ -170,19 +217,15 @@ function deletionOf(taskId: string, columnId: string, board: BoardData): Assista
   return { kind: "delete", deletion: { taskId, before: core, columnName: column === undefined ? "" : column.name } };
 }
 
-type EditFields = typeof EDIT_FIELDS extends Guard<infer T> ? T : never;
+type SetFields = NonNullable<EditFields["set"]>;
 
-function buildEdit(taskId: string, fields: EditFields, board: BoardData, context: { today: string }): AssistantServerReply {
-  const set = fields.set ?? {};
-  const addTags = fields.addTags ?? [];
-  const removeTags = fields.removeTags ?? [];
-  const addChecklist = fields.addChecklist ?? [];
-  const requests = fields.addLinks ?? [];
+const isReply = (value: object): value is AssistantServerReply => "kind" in value;
+
+// The apply* steps each put their part of the change on `after`, and answer the message that stops the change when one does.
+
+// The sprint, the repeat choice and the links; answers the links that are new to the task.
+function applySprintAndLinks(after: TaskState, set: SetFields, requests: readonly LinkRequest[], board: BoardData): LinkRow[] | AssistantServerReply {
   const sprintName = set.sprint;
-  const before = stateOf(taskId, board);
-  if (before === null) return UNCLEAR;
-  const after: TaskState = { ...before, tags: [...before.tags], checklist: [...before.checklist], links: [...before.links] };
-
   if (sprintName !== undefined) {
     if (sprintName === null) after.sprint = null;
     else {
@@ -191,9 +234,8 @@ function buildEdit(taskId: string, fields: EditFields, board: BoardData, context
       after.sprint = sprint.name;
     }
   }
-  if (set.repeats !== undefined) after.repeats = set.repeats;
+  if (set.repeats !== undefined && set.repeats !== null) after.repeats = set.repeats;
 
-  // Links.
   const addLinks: LinkRow[] = [];
   for (const request of requests) {
     const title = request.title.trim();
@@ -207,44 +249,54 @@ function buildEdit(taskId: string, fields: EditFields, board: BoardData, context
   }
   if (after.links.length > LINK_LIMIT) return rule(LINK_MESSAGES.tooMany);
   after.links.sort(byLinkKey);
+  return addLinks;
+}
 
-  // Tags.
+type TagChange = { add: readonly string[]; remove: readonly string[] };
+
+// Answers the names of the tags that are new to the board.
+function applyTags(after: TaskState, change: TagChange, board: BoardData, instruction: string): string[] | AssistantServerReply {
   const newTags: string[] = [];
-  const removed = new Set(removeTags.map(tagKey));
+  const removed = new Set(change.remove.map(tagKey));
   after.tags = after.tags.filter((tag) => !removed.has(tagKey(tag)));
-  for (const raw of addTags) {
+  for (const raw of change.add) {
     const tag = checkTagName(raw, []);
     if (!tag.ok) return rule(tagProblemMessage(tag.problem));
     const key = tagKey(tag.name);
     if (after.tags.some((existing) => tagKey(existing) === key)) continue;
     const known = board.tags.find((item) => tagKey(item.name) === key);
+    if (known === undefined && !typedIn(instruction)(tag.name)) return ask(factQuestion("task", after.title, [], ["addTags"]));
     after.tags.push(known !== undefined ? known.name : tag.name);
     if (known === undefined) newTags.push(tag.name);
   }
   after.tags.sort(byTagKey);
+  return newTags;
+}
 
-  // Checklist.
-  for (const raw of addChecklist) {
+function applyChecklist(after: TaskState, items: readonly string[]): AssistantServerReply | null {
+  for (const raw of items) {
     const item = checkItemText(raw);
     if (!item.ok) return rule(checklistProblemMessage(item.problem));
     after.checklist.push(item.text);
   }
-  if (after.checklist.length > CHECKLIST_ITEM_LIMIT) return rule(checklistProblemMessage("too-many"));
+  return after.checklist.length > CHECKLIST_ITEM_LIMIT ? rule(checklistProblemMessage("too-many")) : null;
+}
 
-  // Task values.
-  const due = dueChange(set.due);
+// The title, description, priority, due day and points. A blank due value changes nothing; a null one clears the day.
+function applyValues(after: TaskState, set: SetFields, today: string): AssistantServerReply | null {
+  const due = set.due === undefined || set.due === "" ? undefined : givenDue(set.due);
   const checked = checkTaskValues({
-    title: set.title !== undefined ? set.title : before.title,
-    description: set.description !== undefined ? (set.description ?? "") : before.description,
-    priority: before.priority,
-    dueDate: due !== undefined ? dueDay(due.due, context.today) : before.dueDate,
-    points: set.points !== undefined ? set.points : before.points,
+    title: typeof set.title === "string" ? set.title : after.title,
+    description: set.description !== undefined ? (set.description ?? "") : after.description,
+    priority: after.priority,
+    dueDate: due !== undefined ? dueDay(due, today) : after.dueDate,
+    points: set.points !== undefined ? set.points : after.points,
   });
   if (!checked.ok) {
     const problem = firstProblem(TASK_FIELD_ORDER, checked.problems);
     return problem === null ? UNCLEAR : rule(taskProblemMessage(problem));
   }
-  if (set.priority !== undefined) {
+  if (typeof set.priority === "string") {
     const lowered = set.priority.toLowerCase();
     if (!isPriority(lowered)) return rule(PRIORITY_MESSAGE);
     after.priority = lowered;
@@ -253,7 +305,52 @@ function buildEdit(taskId: string, fields: EditFields, board: BoardData, context
   after.description = checked.values.description;
   after.dueDate = checked.values.dueDate;
   after.points = checked.values.points ?? null;
+  return null;
+}
+
+type Change = { read: ReadFactsResult; fields: Omit<EditFields, "addLinks">; requests: LinkRequest[] };
+
+// Every value of the change read from the owner's words, or the one question about what was not.
+function readChange(title: string, given: EditFields, heard: Heard): Change | AssistantServerReply {
+  const { addLinks = [], ...rest } = given;
+  const read = factsRead(EDIT_FACTS as FactRecord, rest, heard);
+  if (read.unread.length > 0) return ask(factQuestion("task", title, read.unread, []));
+  if (read.absent.includes("sprint")) return ask(missingQuestion("sprint", null, ["name"]));
+  const requests = readLinks(addLinks, heard);
+  if (!Array.isArray(requests)) return requests;
+  return { read, fields: read.values as Change["fields"], requests };
+}
+
+function buildEdit(taskId: string, given: EditFields, board: BoardData, heard: Heard): AssistantServerReply {
+  const { instruction, today } = heard;
+  const before = stateOf(taskId, board);
+  if (before === null) return UNCLEAR;
+  const change = readChange(before.title, given, heard);
+  if (isReply(change)) return change;
+  const { read, fields, requests } = change;
+  const set = fields.set ?? {};
+  const after: TaskState = { ...before, tags: [...before.tags], checklist: [...before.checklist], links: [...before.links] };
+
+  const addLinks = applySprintAndLinks(after, set, requests, board);
+  if (!Array.isArray(addLinks)) return addLinks;
+  const newTags = applyTags(after, { add: fields.addTags ?? [], remove: fields.removeTags ?? [] }, board, instruction);
+  if (!Array.isArray(newTags)) return newTags;
+  const stopped = applyChecklist(after, fields.addChecklist ?? []) ?? applyValues(after, set, today);
+  if (stopped !== null) return stopped;
 
   if (sameState(before, after)) return { kind: "message", reason: "nothing", text: EDIT_MESSAGES.nothing };
-  return { kind: "edit", edit: { taskId, before, after, newTags, addLinks } };
+  const added = after.tags.filter((tag) => !before.tags.some((old) => tagKey(old) === tagKey(tag)));
+  const suggestedTags = suggestedKeys("task", { tags: added }, instruction);
+  // Only a value that changes is marked "Suggested".
+  const changed = [...read.suggested, ...suggestedTags].filter((key) => changedKey(key, before, after));
+  const values = { ...after, tags: added, checklist: after.checklist.slice(before.checklist.length) };
+  const suggested = suggestedBeside(taskSuggested(changed), read.worked, values, instruction);
+  const edit = { taskId, before, after, newTags, addLinks, ...(suggested.length > 0 ? { suggested } : {}) };
+  return { kind: "edit", edit, ...marksOf(read.worked) };
+}
+
+function changedKey(key: string, before: TaskState, after: TaskState): boolean {
+  if (key === "tags" || key === "checklist") return before[key].join("\n") !== after[key].join("\n");
+  const field = key as "title" | "description" | "priority" | "points" | "dueDate";
+  return before[field] !== after[field];
 }

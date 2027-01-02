@@ -31,9 +31,9 @@ type CardReply = Exclude<AssistantClientReply, { kind: "message" }>;
 function specOf(reply: CardReply): ChangeCardSpec {
   switch (reply.kind) {
     case "proposal":
-      return proposalSpec(reply.proposal, reply.more, approveTaskProposal, ASSISTANT_MESSAGES);
+      return proposalSpec(reply.proposal, reply.more, approveTaskProposal, ASSISTANT_MESSAGES, reply.marks);
     case "edit":
-      return taskEditSpec(reply.edit, approveTaskEdit, EDIT_MESSAGES);
+      return taskEditSpec(reply.edit, approveTaskEdit, EDIT_MESSAGES, reply.marks);
     case "delete":
       return taskDeleteSpec(reply.deletion, confirmTaskDelete, EDIT_MESSAGES);
     case "list-add":
@@ -43,7 +43,7 @@ function specOf(reply: CardReply): ChangeCardSpec {
     case "list-delete":
       return listDeleteSpec(reply);
     case "profile-edit":
-      return profileEditSpec(reply.edit);
+      return profileEditSpec(reply.edit, reply.marks);
     case "post-add":
       return postAddSpec(reply);
     case "post-edit":
@@ -57,9 +57,9 @@ function specOf(reply: CardReply): ChangeCardSpec {
     case "note-delete":
       return noteDeleteSpec(reply);
     case "income-set":
-      return incomeSetSpec(reply.edit);
+      return incomeSetSpec(reply.edit, reply.marks);
     case "spend-set":
-      return spendSetSpec(reply.edit);
+      return spendSetSpec(reply.edit, reply.marks);
     default: {
       const unreachable: never = reply;
       return unreachable;

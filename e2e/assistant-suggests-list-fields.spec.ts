@@ -277,17 +277,25 @@ test("E2E-06: a missing needed fact is asked in the section's words", async ({ r
 });
 
 test("E2E-07: an invented fact or address still gives unclear", async ({ request }) => {
-  const bad: { instruction: string; reply: unknown }[] = [
-    { instruction: IA, reply: RA2 },
-    { instruction: IX, reply: { ...RX, fields: { ...RX.fields, company: "Globex" } } },
-    { instruction: IX, reply: { ...RX, fields: { ...RX.fields, title: "Cloud Architect" } } },
-    { instruction: "add a project called Alpha", reply: padd({ title: "Alpha", github: "https://invented.example/a" }) },
-    { instruction: "add a project called Alpha", reply: padd({ title: "Alpha", description: "Used by 40 farms." }) },
-    { instruction: "add a project called Alpha", reply: padd({ title: "Alpha", tech: ["https://invented.example/lib"] }) },
+  const bad: { instruction: string; reply: unknown; expected: unknown }[] = [
+    { instruction: IA, reply: RA2, expected: askMsg('What is the start month of the experience entry "Cloud Engineer"?') },
+    {
+      instruction: IX,
+      reply: { ...RX, fields: { ...RX.fields, company: "Globex" } },
+      expected: askMsg('What is the company of the experience entry "Cloud Engineer"?'),
+    },
+    { instruction: IX, reply: { ...RX, fields: { ...RX.fields, title: "Cloud Architect" } }, expected: askMsg("What is the title of this experience entry?") },
+    {
+      instruction: "add a project called Alpha",
+      reply: padd({ title: "Alpha", github: "https://invented.example/a" }),
+      expected: askMsg('What is the GitHub link of the project "Alpha"?'),
+    },
+    { instruction: "add a project called Alpha", reply: padd({ title: "Alpha", description: "Used by 40 farms." }), expected: UNCLEAR },
+    { instruction: "add a project called Alpha", reply: padd({ title: "Alpha", tech: ["https://invented.example/lib"] }), expected: UNCLEAR },
   ];
   for (const b of bad) {
     const r = await run(request, b.instruction, b.reply);
-    expect(r.json, JSON.stringify(b.reply)).toEqual(UNCLEAR);
+    expect(r.json, JSON.stringify(b.reply)).toEqual(b.expected);
   }
   const notJson = await run(request, IP, "this is not json");
   expect(notJson.json).toEqual({ kind: "message", reason: "unclear", text: "The assistant could not prepare a task from that. Nothing was changed. Try rewording it." });
@@ -403,6 +411,10 @@ const entriesOf = async (request: APIRequestContext, url: string): Promise<ListE
   ((await listOf(request, url)) as { entries: ListEntry[] }).entries;
 
 test("E2E-13: an experience card marks only the suggested rows, and Approve saves without publishing", async ({ browser, request }) => {
+  test.setTimeout(120000);
+  // The kept public page outlives the database reset: an earlier spec in the same run may have published this title.
+  expect((await ownerSend(request, "POST", "/api/admin/publish/")).status).toBe(200);
+  await expect.poll(async () => (await (await request.get("/")).text()).includes("Cloud Engineer"), { timeout: 60000 }).toBe(false);
   setReply(RX);
   const { page, close } = await ownerPage(browser);
   await sendInstruction(page, IX);

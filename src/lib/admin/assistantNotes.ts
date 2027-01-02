@@ -1,13 +1,16 @@
 import type { NoteContent, NoteSummary } from "./notes";
 import { joinWith, leftOut as leftOutText, normalise, which as whichText } from "./assistantText";
-import { findTarget, message, notFoundText, nothingText, readGuardedAsync, typedChecks } from "./assistantReader";
+import { findTarget, heardOf, keptLeftOut, message, notFoundText, nothingText, readGuardedAsync, type Heard } from "./assistantReader";
 import type { ReaderContext, ReplyFamily } from "./assistantFamily";
+import { draftMarks } from "./assistantDraft";
 import type { MessageReason } from "./assistant";
-import { pickFrom } from "./assistantQuestion";
+import { factQuestion, missingQuestion, notUnderstood, pickFrom } from "./assistantQuestion";
 import type { PickState } from "./assistantQuestion";
-import type { ModelReply } from "./assistantParse";
+import type { FromEntry, ModelReply } from "./assistantParse";
 import { checkNote, courseKey } from "./notes";
 import { suggestedKeys } from "./assistantSuggest";
+import { marksOf, readSubjectFacts, suggestedBeside, titleMark, type FactRecord, type FactsOf, type ReadFactsResult, type ReplyMarks, type WorkedMark } from "./assistantWorkedOut";
+import { backsName } from "./assistantWordFit";
 import { mainTopicsOf, placementProblem, TOPIC_MESSAGES } from "./noteTopics";
 import { isObject, isString, isStringList, nullable, oneOf, optional, pick, where } from "./wire";
 
@@ -40,8 +43,8 @@ export type NoteMessage = {
   text: string;
 };
 export type NoteReply =
-  | { kind: "note-add"; proposal: NoteAddProposal }
-  | { kind: "note-edit"; edit: NoteEditProposal }
+  | { kind: "note-add"; proposal: NoteAddProposal; marks?: ReplyMarks }
+  | { kind: "note-edit"; edit: NoteEditProposal; marks?: ReplyMarks }
   | { kind: "note-delete"; deletion: NoteDeletion }
   | NoteMessage;
 
@@ -112,26 +115,15 @@ export function needsSearchSetUp(before: NoteContent, after: NoteContent): boole
 }
 
 const UNCLEAR: NoteMessage = { kind: "message", reason: "unclear", text: NOTE_ASSISTANT_MESSAGES.unclear };
-function proseTyped(text: string, instruction: string): boolean {
-  const typed = [...(text.match(/\d+/g) ?? []), ...(text.match(/https?:\/\/\S+/g) ?? [])];
-  if (!typed.every((word) => instruction.includes(word))) return false;
-  if (!instruction.includes("#") && /^#{1,6} /m.test(text)) return false;
-  const said = new Set((instruction.toLowerCase().match(/\p{L}+/gu) ?? []));
-  return (text.toLowerCase().match(/\p{L}{4,}/gu) ?? []).every((word) => said.has(word));
-}
-
-function figuresTyped(text: string, instruction: string): boolean {
-  const typed = [...(text.match(/\d+/g) ?? []), ...(text.match(/https?:\/\/\S+/g) ?? [])];
-  return typed.every((word) => instruction.includes(word));
-}
-
-// A new note's text: figures and web addresses must be typed; outside headings, so must every word of four letters or more.
-function newTextTyped(text: string, instruction: string): boolean {
-  if (!figuresTyped(text, instruction)) return false;
+// The owner's words bound a note's text: every word of four letters or more is typed. A new note may have headings of its
+// own, whose words are free; a change to a saved note adds no heading unless the owner typed "#". Figures and web
+// addresses are the draft check's.
+function noteWordsTyped(text: string, instruction: string, newNote: boolean): boolean {
+  if (!newNote && !instruction.includes("#") && /^#{1,6} /m.test(text)) return false;
   const said = new Set(instruction.toLowerCase().match(/\p{L}+/gu) ?? []);
   return text
     .split("\n")
-    .filter((line) => !/^#{1,6}\s+\S/.test(line))
+    .filter((line) => !newNote || !/^#{1,6}\s+\S/.test(line))
     .every((line) => (line.toLowerCase().match(/\p{L}{4,}/gu) ?? []).every((word) => said.has(word)));
 }
 
@@ -155,7 +147,8 @@ type Parsed = {
   course: string;
   text: string;
   mainTopic: string;
-  set: { title?: string; course?: string; text?: string; mainTopic?: string };
+  // A null main topic is kept: words the reply quoted beside it were then not understood.
+  set: { title?: string; course?: string; text?: string; mainTopic?: string | null };
   append: string;
   leftOut: string[];
 };
@@ -172,6 +165,24 @@ const EDIT = pick({
   set: optional(pick({ title: optional(isString), course: optional(isString), text: optional(isString), mainTopic: textOf })),
   append: textOf,
 });
+
+// How each key of a note reply is read from the owner's words.
+const ADD_FACTS: FactsOf<typeof ADD> = { leftOut: "plain", title: "name", course: "name", text: "drafted", mainTopic: "target" };
+const DELETE_FACTS: FactsOf<typeof DELETE> = { target: "target", targetCourse: "target" };
+const EDIT_FACTS: FactsOf<typeof EDIT> = {
+  leftOut: "plain",
+  target: "target",
+  targetCourse: "target",
+  set: { title: "name", course: "name", text: "drafted", mainTopic: "target" },
+  append: "drafted",
+};
+
+// The not-understood sentences, then the one question.
+function unreadThen(read: ReadFactsResult, key: string, question: string): string {
+  return [...notUnderstood(read.unread.filter((part) => part.key === key)), question].join(" ");
+}
+
+const isAsked = (read: ReadFactsResult, key: string): boolean => read.absent.includes(key) || read.unread.some((part) => part.key === key);
 
 function parse(raw: unknown): Parsed | null {
   if (!isObject(raw)) return null;
@@ -191,22 +202,15 @@ function parse(raw: unknown): Parsed | null {
     ...(title !== undefined && { title }),
     ...(course !== undefined && { course }),
     ...(text !== undefined && { text }),
-    ...(typeof mainTopic === "string" && { mainTopic }),
+    ...(mainTopic !== undefined && { mainTopic }),
   };
   return { ...out, leftOut: raw.leftOut ?? [], target: raw.target, targetCourse: raw.targetCourse ?? "", set, append: raw.append ?? "" };
 }
 
+// What nobody typed is asked about; only a change's own wording is refused here.
 function proposalTyped(parsed: Parsed, instruction: string): boolean {
-  const { named, leftOut } = typedChecks(instruction, "strict");
-  if (parsed.kind === "note-add") {
-    return named(parsed.course) && named(parsed.mainTopic) && figuresTyped(parsed.title, instruction) && newTextTyped(parsed.text, instruction) && leftOut(parsed.leftOut);
-  }
-  const values = [parsed.title, parsed.course, parsed.target, parsed.targetCourse, parsed.set.title ?? "", parsed.set.course ?? "", parsed.set.mainTopic ?? ""];
-  if (!values.every(named)) return false;
-  for (const prose of [parsed.text, parsed.append, parsed.set.text ?? ""]) {
-    if (!proseTyped(prose, instruction)) return false;
-  }
-  return leftOut(parsed.leftOut);
+  if (parsed.kind === "note-add") return noteWordsTyped(parsed.text, instruction, true);
+  return [parsed.append, parsed.set.text ?? ""].every((prose) => noteWordsTyped(prose, instruction, false));
 }
 
 function textsOf(parsed: Parsed): string[] {
@@ -243,6 +247,35 @@ const byCourseThenTitle = (a: NoteSummary, b: NoteSummary): number => {
   return byCourse !== 0 ? byCourse : normalise(a.title).localeCompare(normalise(b.title));
 };
 
+const noteLabel = (note: NoteSummary): string => `"${note.title}" (${note.course})`;
+
+// The course a change or delete looks in. One the owner's words do not give is never dropped to widen the search: it
+// stands when every note the title fits is in it, and else the course is asked about.
+function targetCourseOf(
+  named: string,
+  target: string,
+  read: ReadFactsResult,
+  notes: readonly NoteSummary[],
+): { kind: "message"; message: NoteMessage } | { kind: "course"; course: string } {
+  const heard = read.values.targetCourse;
+  const backed = isString(heard) && (heard === named || backsName(named, heard) !== null);
+  const unread = read.unread.some((part) => part.key === "targetCourse");
+  if (!unread && (named === "" || backed)) return { kind: "course", course: named };
+  const fitting = notes.filter((note) => normalise(note.title).includes(normalise(target)));
+  if (fitting.length === 0) return { kind: "course", course: "" };
+  if (!unread && fitting.every((note) => courseKey(note.course) === courseKey(named))) return { kind: "course", course: named };
+  const question = NOTE_ASSISTANT_MESSAGES.course(coursesInUse(fitting));
+  return { kind: "message", message: message("ask", unreadThen(read, "targetCourse", question)) };
+}
+
+// The existing question of a main topic that names none.
+function mainTopicQuestion(mains: readonly NoteSummary[]): string {
+  return mains.length === 0 ? NOTE_ASSISTANT_MESSAGES.noMainTopic : NOTE_ASSISTANT_MESSAGES.mainTopics(mains.slice(0, 10).map(noteLabel));
+}
+
+const mainsBut = (notes: readonly NoteSummary[], exceptId: string | null): NoteSummary[] =>
+  mainTopicsOf(notes).filter((note) => note.id !== exceptId);
+
 // The main topic a note is placed under: never a sub topic, never the note itself. A typed course only breaks a tie.
 function findMainTopic(
   name: string,
@@ -251,13 +284,9 @@ function findMainTopic(
   exceptId: string | null,
   state?: PickState,
 ): { kind: "one"; item: NoteSummary } | { kind: "message"; message: NoteMessage } {
-  const mains = mainTopicsOf(notes).filter((note) => note.id !== exceptId);
-  const label = (note: NoteSummary): string => `"${note.title}" (${note.course})`;
-  const found = findTarget(mains, name, { names: (note) => [note.title], label, sort: byCourseThenTitle });
-  if (found.kind === "none") {
-    const text = mains.length === 0 ? NOTE_ASSISTANT_MESSAGES.noMainTopic : NOTE_ASSISTANT_MESSAGES.mainTopics(mains.slice(0, 10).map(label));
-    return { kind: "message", message: message("ask", text) };
-  }
+  const mains = mainsBut(notes, exceptId);
+  const found = findTarget(mains, name, { names: (note) => [note.title], label: noteLabel, sort: byCourseThenTitle });
+  if (found.kind === "none") return { kind: "message", message: message("ask", mainTopicQuestion(mains)) };
   let result = found;
   if (found.kind === "many" && typedCourse.trim() !== "") {
     const narrowed = found.items.filter((note) => courseKey(note.course) === courseKey(typedCourse));
@@ -271,8 +300,8 @@ function findMainTopic(
 
 // The notes' titles are read for every note reply; a failed read is not an unclear reply.
 export const noteFamily: ReplyFamily<NoteReply> = {
-  kinds: noteKinds,
   cutOffKinds: noteKinds,
+  facts: { "note-add": ADD_FACTS, "note-edit": EDIT_FACTS, "note-delete": DELETE_FACTS },
   async read(reply, ctx: ReaderContext) {
     return readNoteReply(reply, await ctx.readNotesForAssistant(), ctx);
   },
@@ -282,7 +311,12 @@ export const noteFamily: ReplyFamily<NoteReply> = {
 export function readNoteReply(
   reply: ModelReply,
   notes: readonly NoteSummary[],
-  context: { instruction: string; readNoteForAssistant(id: string): Promise<NoteRecord | null> } & Partial<PickState>,
+  context: {
+    instruction: string;
+    today?: string;
+    earlierFrom?: readonly FromEntry[];
+    readNoteForAssistant(id: string): Promise<NoteRecord | null>;
+  } & Partial<PickState>,
 ): Promise<NoteReply> {
   return readGuardedAsync(
     {
@@ -290,36 +324,56 @@ export function readNoteReply(
       texts: textsOf,
       typed: (parsed, { instruction }) => proposalTyped(parsed, instruction),
       unclear: UNCLEAR,
-      build: (parsed, ctx): Promise<NoteReply> => buildReply(parsed, notes, ctx.readNoteForAssistant, ctx, Array.isArray(ctx.candidates) ? { pick: ctx.pick ?? null, candidates: ctx.candidates } : undefined),
+      build: (parsed, ctx): Promise<NoteReply> => {
+        const heard = heardOf(ctx, reply.from);
+        // A left-out detail the owner did not type is dropped.
+        const given: Parsed = { ...parsed, leftOut: keptLeftOut(parsed.leftOut, ctx.instruction) };
+        const state = Array.isArray(ctx.candidates) ? { pick: ctx.pick ?? null, candidates: ctx.candidates } : undefined;
+        return buildReply(given, notes, ctx.readNoteForAssistant, heard, state);
+      },
     },
     reply,
     context,
   );
 }
 
-function buildAdd(
-  parsed: Parsed,
+// The main topic a new note goes under (null for none) and its course, or the question for what is not known.
+function placeAdd(
+  read: ReadFactsResult,
   notes: readonly NoteSummary[],
-  context: { instruction: string },
-  note: string | null,
   state?: PickState,
-): NoteReply {
-  let main: NoteSummary | null = null;
-  if (parsed.mainTopic.trim() !== "") {
-    const topic = findMainTopic(parsed.mainTopic, parsed.course, notes, null, state);
-    if (topic.kind === "message") return topic.message;
-    main = topic.item;
+): { kind: "message"; message: NoteReply } | { kind: "place"; main: NoteSummary | null; course: string } {
+  const ask = (reply: NoteMessage) => ({ kind: "message" as const, message: reply });
+  if (isAsked(read, "mainTopic")) return ask(message("ask", unreadThen(read, "mainTopic", mainTopicQuestion(mainsBut(notes, null)))));
+  const topicName = isString(read.values.mainTopic) ? read.values.mainTopic.trim() : "";
+  const course = isString(read.values.course) ? read.values.course.trim() : "";
+  if (topicName !== "") {
+    const topic = findMainTopic(topicName, course, notes, null, state);
+    return topic.kind === "message" ? ask(topic.message) : { kind: "place", main: topic.item, course };
   }
-  if (main === null && parsed.course.trim() === "") {
-    return { kind: "message", reason: "ask", text: NOTE_ASSISTANT_MESSAGES.course(coursesInUse(notes)) };
-  }
+  if (course === "") return ask(message("ask", unreadThen(read, "course", NOTE_ASSISTANT_MESSAGES.course(coursesInUse(notes)))));
+  return { kind: "place", main: null, course };
+}
+
+function buildAdd(parsed: Parsed, notes: readonly NoteSummary[], heard: Heard, note: string | null, state?: PickState): NoteReply {
+  const texts = [{ key: "title", text: parsed.title }, { key: "text", text: parsed.text }];
+  const drafted = draftMarks(texts, "", heard);
+  if (drafted === null) return UNCLEAR;
+  const read = readSubjectFacts("note", 
+    ADD_FACTS,
+    { title: parsed.title, course: parsed.course || null, text: parsed.text, mainTopic: parsed.mainTopic || null },
+    heard,
+  );
+  const place = placeAdd(read, notes, state);
+  if (place.kind === "message") return place.message;
+  const { main, course: courseName } = place;
   const missing: string[] = [];
   if (parsed.title.trim() === "") missing.push("a title");
   if (parsed.text.trim() === "") missing.push("the note text");
   if (missing.length > 0) {
     return { kind: "message", reason: "unclear", text: NOTE_ASSISTANT_MESSAGES.needs(missing) };
   }
-  const content: NoteContent = { title: parsed.title.trim(), course: main !== null ? main.course.trim() : parsed.course.trim(), text: parsed.text.trim() };
+  const content: NoteContent = { title: parsed.title.trim(), course: main !== null ? main.course.trim() : courseName, text: parsed.text.trim() };
   const problem = problemOf(content);
   if (problem !== null) return problem;
   const duplicate = notes.some(
@@ -327,7 +381,12 @@ function buildAdd(
       stored.title.trim().toLowerCase() === content.title.toLowerCase() &&
       courseKey(stored.course) === courseKey(content.course),
   );
-  const suggested = suggestedKeys("note", { title: content.title, text: content.text }, context.instruction);
+  const mark = read.suggested.includes("title") ? titleMark(content.title, heard) : null;
+  // The main topic's course stands, whatever the course was worked out from.
+  const heardMarks = read.worked.filter((item) => main === null || item.key !== "course");
+  const worked = [...heardMarks, ...(mark === null ? [] : [mark]), ...drafted];
+  const values = { title: content.title, text: content.text };
+  const suggested = suggestedBeside(suggestedKeys("note", values, heard.instruction), worked, values, heard.instruction);
   const placement =
     main === null
       ? null
@@ -342,44 +401,78 @@ function buildAdd(
       ...(main !== null && { mainTopic: { id: main.id, title: main.title, course: main.course } }),
       ...(placement === "sub-topic-limit" && { placement }),
     },
+    ...marksOf(worked),
   };
+}
+
+type EditRead = { set: Parsed["set"]; title: string | undefined; main: NoteSummary | null; worked: WorkedMark[] };
+
+// What a change's own values are read as, or the one question or refusal they get instead. A move under another main
+// topic takes that topic's course, so its course is not asked about.
+function readEdit(
+  parsed: Parsed,
+  notes: readonly NoteSummary[],
+  found: NoteSummary,
+  before: NoteContent,
+  heard: Heard,
+  state: PickState | undefined,
+): { kind: "message"; message: NoteMessage } | ({ kind: "read" } & EditRead) {
+  const ask = (reply: NoteMessage) => ({ kind: "message" as const, message: reply });
+  const read = readSubjectFacts("note", { set: EDIT_FACTS.set as FactRecord }, { set: parsed.set }, heard);
+  if (isAsked(read, "mainTopic")) return ask(message("ask", unreadThen(read, "mainTopic", mainTopicQuestion(mainsBut(notes, found.id)))));
+  const set = read.values.set as Parsed["set"];
+  const named = (set.mainTopic ?? "").trim();
+  const topic = named === "" ? null : findMainTopic(named, set.course ?? "", notes, found.id, state);
+  const main = topic?.kind === "one" && topic.item.id !== found.parentId ? topic.item : null;
+  const courseAsked = main === null && isAsked(read, "course");
+  const newTitle = parsed.set.title?.trim() ?? "";
+  const mark = read.absent.includes("title") ? titleMark(newTitle, heard) : null;
+  if (mark === null && read.absent.includes("title")) {
+    const unread = read.unread.filter((part) => main === null || part.key !== "course");
+    return ask(message("ask", factQuestion("note", before.title, unread, courseAsked ? ["title", "course"] : ["title"])));
+  }
+  if (courseAsked) return ask(message("ask", unreadThen(read, "course", NOTE_ASSISTANT_MESSAGES.course(coursesInUse(notes)))));
+  const texts = [{ key: "text", text: parsed.set.text ?? "" }, { key: "text", text: parsed.append }];
+  const backing = `${before.title}\n${before.text}`;
+  const drafted = draftMarks(texts, backing, heard);
+  if (drafted === null) return ask(UNCLEAR);
+  if (topic?.kind === "message") return ask(topic.message);
+  const heardMarks = read.worked.filter((item) => main === null || item.key !== "course");
+  const worked = [...heardMarks, ...(mark === null ? [] : [mark]), ...drafted];
+  return { kind: "read", set, title: mark !== null ? newTitle : set.title?.trim(), main, worked };
 }
 
 function buildEdit(
   parsed: Parsed,
   notes: readonly NoteSummary[],
-  found: { item: NoteSummary },
+  found: NoteSummary,
   before: NoteContent,
   note: string | null,
+  heard: Heard,
   state: PickState | undefined,
-  targetMany: boolean,
 ): NoteReply {
-  const entryId = found.item.id;
-  const set = parsed.set;
+  const entryId = found.id;
+  const read = readEdit(parsed, notes, found, before, heard, state);
+  if (read.kind === "message") return read.message;
+  const { set, title, main } = read;
   const append = parsed.append.trim();
   const named = (set.mainTopic ?? "").trim();
-  if (set.title === undefined && set.course === undefined && set.text === undefined && append === "" && named === "") {
+  if (title === undefined && set.course === undefined && set.text === undefined && append === "" && named === "") {
     return message("nothing", NOTE_ASSISTANT_MESSAGES.nothing);
-  }
-  let main: NoteSummary | null = null;
-  if (named !== "") {
-    // One pick state serves one question: it is handed on only when the target step was not a many result.
-    const topic = findMainTopic(named, set.course ?? "", notes, entryId, targetMany ? undefined : state);
-    if (topic.kind === "message") return topic.message;
-    if (topic.item.id !== found.item.parentId) main = topic.item;
   }
   let body = set.text !== undefined ? set.text.trim() : before.text;
   if (append !== "") body = `${body.trimEnd()}\n\n${append}`;
   const after: NoteContent = {
-    title: set.title !== undefined ? set.title.trim() : before.title,
+    title: title ?? before.title,
     course: main !== null ? main.course.trim() : set.course !== undefined ? set.course.trim() : before.course,
     text: body,
   };
   if (main === null && sameNote(before, after)) return message("nothing", NOTE_ASSISTANT_MESSAGES.nothing);
   const problem = problemOf(after);
   if (problem !== null) return problem;
-  if (main === null) return { kind: "note-edit", edit: { entryId, before, after, note } };
-  const present = notes.find((stored) => stored.id === found.item.parentId);
+  const marks = marksOf(read.worked);
+  if (main === null) return { kind: "note-edit", edit: { entryId, before, after, note }, ...marks };
+  const present = notes.find((stored) => stored.id === found.parentId);
   const placement = placementProblem({ noteId: entryId, parentId: main.id, rows: notes.map(({ id, parentId }) => ({ id, parentId })) });
   return {
     kind: "note-edit",
@@ -391,6 +484,7 @@ function buildEdit(
       move: { before: present === undefined ? null : { id: present.id, title: present.title }, after: { id: main.id, title: main.title } },
       ...((placement === "has-sub-topics" || placement === "sub-topic-limit") && { placement }),
     },
+    ...marks,
   };
 }
 
@@ -398,18 +492,28 @@ async function buildReply(
   parsed: Parsed,
   notes: readonly NoteSummary[],
   load: (id: string) => Promise<NoteRecord | null>,
-  context: { instruction: string },
+  heard: Heard,
   state?: PickState,
 ): Promise<NoteReply> {
   const note = parsed.leftOut.length > 0 ? NOTE_ASSISTANT_MESSAGES.leftOut(parsed.leftOut) : null;
 
-  if (parsed.kind === "note-add") return buildAdd(parsed, notes, context, note, state);
+  if (parsed.kind === "note-add") return buildAdd(parsed, notes, heard, note, state);
 
-  const target = parsed.target.trim();
-  if (target === "") return UNCLEAR;
-  const course = parsed.targetCourse.trim() === "" ? null : parsed.targetCourse.trim();
+  if (parsed.target.trim() === "" || parsed.target.length > 200) return UNCLEAR;
+  // The target is the owner's own words or quoted ones.
+  const heardTarget = readSubjectFacts("note", 
+    { target: "target", targetCourse: "target" },
+    { target: parsed.target, targetCourse: parsed.targetCourse || null },
+    heard,
+  );
+  if (heardTarget.absent.includes("target")) return message("ask", missingQuestion("note", null, ["name"]));
+  const target = String(heardTarget.values.target).trim();
+  const searched = targetCourseOf(parsed.targetCourse.trim(), target, heardTarget, notes);
+  if (searched.kind === "message") return searched.message;
+  const targetCourse = searched.course;
+  const course = targetCourse === "" ? null : targetCourse;
   const notFound = message("not-found", NOTE_ASSISTANT_MESSAGES.notFound(target, course));
-  const raw = findRaw(parsed, notes);
+  const raw = findRaw({ ...parsed, target, targetCourse }, notes);
   const found = pickFrom(raw, state);
   if (found.kind === "none") return notFound;
   if (found.kind === "many") return message("ambiguous", NOTE_ASSISTANT_MESSAGES.which(found.labels));
@@ -422,5 +526,6 @@ async function buildReply(
     return { kind: "note-delete", deletion: { entryId, before, ...(subTopics > 0 && { subTopics }) } };
   }
 
-  return buildEdit(parsed, notes, found, before, note, state, raw.kind === "many");
+  // One pick state serves one question: it is handed on only when the target step was not a many result.
+  return buildEdit(parsed, notes, found.item, before, note, heard, raw.kind === "many" ? undefined : state);
 }

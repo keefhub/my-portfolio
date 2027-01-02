@@ -296,7 +296,7 @@ test("E2E-09: the section's own field rules mark the problems", async ({ request
   }
   setReply({ kind: "cert-add", name: "", link: GOOD_L, badge: GOOD_B, leftOut: [] });
   const r = await ownerPost(request, "add a cert, link https://example.com/x, badge /b.png");
-  expect((r.json as { proposal: { problems: unknown } }).proposal.problems).toEqual({ name: "Enter a name" });
+  expect(r.json).toEqual({ kind: "message", reason: "ask", text: "What is the name of this certification?" });
   expect(await listOf(request)).toEqual((await ownerSend(request, "GET", CERTS)).json);
   expect(JSON.stringify(await listOf(request))).not.toContain("Test Cert");
 });
@@ -304,24 +304,39 @@ test("E2E-09: the section's own field rules mark the problems", async ({ request
 test("E2E-10: a value the owner never typed gives the unclear message", async ({ request }) => {
   await C1(request);
   const before = await listOf(request);
-  const cases: [string, unknown][] = [
-    ["add the cert Test Cert", { kind: "cert-add", name: "Test Cert", link: "https://invented.example/aws", badge: null, leftOut: [] }],
-    ["add the cert Test Cert", { kind: "cert-add", name: "Test Cert", link: null, badge: "/certs/guess.png", leftOut: [] }],
-    ["add a cert called Quarterly", { kind: "cert-add", name: "Other Name", link: null, badge: null, leftOut: [] }],
+  const cases: [string, unknown, string][] = [
+    [
+      "add the cert Test Cert",
+      { kind: "cert-add", name: "Test Cert", link: "https://invented.example/aws", badge: null, leftOut: [] },
+      'What is the link of the certification "Test Cert"?',
+    ],
+    [
+      "add the cert Test Cert",
+      { kind: "cert-add", name: "Test Cert", link: null, badge: "/certs/guess.png", leftOut: [] },
+      'What is the badge of the certification "Test Cert"?',
+    ],
+    ["add a cert called Quarterly", { kind: "cert-add", name: "Other Name", link: null, badge: null, leftOut: [] }, "What is the name of this certification?"],
     [
       "change the link of AWS Cloud Practitioner to https://example.com/new",
       { kind: "cert-edit", target: "AWS Cloud Practitioner", set: { link: "https://example.com/other" } },
+      'What is the link of the certification "AWS Cloud Practitioner"?',
     ],
-    ["delete my AWS cert", { kind: "cert-delete", target: "Azure" }],
-    ["add the cert Test Cert", { kind: "cert-add", name: "Test Cert", link: null, badge: null, leftOut: ["issued 1999"] }],
+    ["delete my AWS cert", { kind: "cert-delete", target: "Azure" }, "What is the name of this certification?"],
   ];
-  for (const [instruction, reply] of cases) {
+  for (const [instruction, reply, question] of cases) {
     setReply(reply);
     const r = await ownerPost(request, instruction);
     expect(r.status).toBe(200);
-    expect(r.json, JSON.stringify(reply)).toEqual({ kind: "message", reason: "unclear", text: UNCLEAR });
+    expect(r.json, JSON.stringify(reply)).toEqual({ kind: "message", reason: "ask", text: question });
     expect(await listOf(request)).toEqual(before);
   }
+  // A left-out detail the owner never typed is dropped, not a refusal.
+  setReply({ kind: "cert-add", name: "Test Cert", link: null, badge: null, leftOut: ["issued 1999"] });
+  const r = await ownerPost(request, "add the cert Test Cert");
+  expect(r.status).toBe(200);
+  expect(r.json).toMatchObject({ kind: "list-add", proposal: { content: { name: "Test Cert", icon: "", url: "" }, note: null } });
+  expect(r.text).not.toContain("1999");
+  expect(await listOf(request)).toEqual(before);
 });
 
 test("E2E-11: a malformed reply gives unclear and the marks are not emoji", async ({ request }) => {

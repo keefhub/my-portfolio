@@ -33,6 +33,8 @@ import {
 } from "@/lib/admin/wire";
 import type { Guard } from "@/lib/admin/wire";
 import { isSuggestedKeys } from "@/lib/admin/assistantSuggest";
+import { isReplyMarks } from "@/lib/admin/assistantWorkedOut";
+import type { ReplyMarks } from "@/lib/admin/assistantWorkedOut";
 
 export class AssistantUnavailable extends Error {
   constructor() {
@@ -41,7 +43,10 @@ export class AssistantUnavailable extends Error {
   }
 }
 
-export type AssistantClientReply =
+// Every reply but a message is a proposal, which may carry the marks of the values worked out from the owner's words.
+type WithMarks<R> = R extends { kind: "message" } ? R : R & { marks?: ReplyMarks };
+
+export type AssistantClientReply = WithMarks<
   | AssistantReply
   | { kind: "edit"; edit: TaskEdit }
   | { kind: "delete"; deletion: TaskDeletion }
@@ -56,7 +61,8 @@ export type AssistantClientReply =
   | { kind: "note-edit"; edit: NoteEditProposal }
   | { kind: "note-delete"; deletion: NoteDeletion }
   | { kind: "income-set"; edit: IncomeEditProposal }
-  | { kind: "spend-set"; edit: SpendEditProposal };
+  | { kind: "spend-set"; edit: SpendEditProposal }
+>;
 
 export type AssistantClientAnswer = { reply: AssistantClientReply; turn: string };
 
@@ -282,8 +288,13 @@ function readReply(body: unknown): AssistantClientReply {
   if (isObject(body)) {
     const kind = body.kind;
     if (typeof kind === "string" && isKind(kind)) {
-      const reply = REPLY_CHECKS[kind](body);
-      if (reply !== null) return reply;
+      // The marks are checked apart, the same way for every kind of proposal; a message carries none.
+      const { marks, ...rest } = body;
+      const reply = REPLY_CHECKS[kind](kind === "message" ? body : rest);
+      if (reply !== null) {
+        if (reply.kind === "message" || marks === undefined) return reply;
+        if (isReplyMarks(marks)) return { ...reply, marks };
+      }
     }
   }
   throw new AssistantUnavailable();

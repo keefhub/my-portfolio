@@ -3,7 +3,7 @@ import { isObject, type Guard } from "./wire";
 
 // Which proposal keys the owner did not state. Client-safe: no server code, no network.
 export type FieldPolicy = "judgement" | "worded" | "default" | "fact" | "needed-fact" | "rule";
-export type SuggestSubject = "task" | "experience" | "projects" | "tech-stack" | "certifications" | "profile" | "post" | "note" | "subscriptions" | "spending-cards" | "income" | "spending" | "spending-offsets";
+export type SuggestSubject = "task" | "experience" | "projects" | "tech-stack" | "certifications" | "subscription-tags" | "profile" | "post" | "note" | "subscriptions" | "spending-cards" | "income" | "spending" | "spending-offsets";
 
 export const SUGGEST_FIELDS: { [S in SuggestSubject]: Record<string, FieldPolicy> } = {
   experience: {
@@ -27,9 +27,12 @@ export const SUGGEST_FIELDS: { [S in SuggestSubject]: Record<string, FieldPolicy
     tools: "judgement",
   },
   certifications: {
-    name: "fact",
+    name: "needed-fact",
     link: "fact",
     badge: "fact",
+  },
+  "subscription-tags": {
+    name: "needed-fact",
   },
   profile: {
     name: "needed-fact",
@@ -83,7 +86,7 @@ export const SUGGEST_FIELDS: { [S in SuggestSubject]: Record<string, FieldPolicy
     currency: "default",
   },
   task: {
-    title: "fact",
+    title: "judgement",
     description: "judgement",
     priority: "judgement",
     points: "judgement",
@@ -145,8 +148,8 @@ function wordedTyped(value: string, words: string): boolean {
   return new RegExp("(?<![\\p{L}\\p{N}])" + escapeRegExp(wanted) + "(?![\\p{L}\\p{N}])", "u").test(collapse(words));
 }
 
-const MONTHLY_WORDS = /\bmonth(?:ly|s)?\b|\/\s*mo\b/i;
-const YEARLY_WORDS = /\b(?:year|yearly|annual|annually|annum)\b|\/\s*yr\b/i;
+export const MONTHLY_WORDS = /\bmonth(?:ly|s)?\b|\/\s*mo\b/i;
+export const YEARLY_WORDS = /\b(?:year|yearly|annual|annually|annum)\b|\/\s*yr\b/i;
 
 // A task's points and priority count as typed only beside their cue ("3 points", "points: 3", "low priority", "priority low").
 const POINTS_CUE = "(?:story\\s+)?(?:points?|pts?)";
@@ -169,9 +172,23 @@ function commanded(token: string, words: string): boolean {
   return new RegExp("(?<![\\p{L}\\p{N}_-])" + PRIORITY_COMMAND + escapeRegExp(token) + "(?![\\p{L}\\p{N}_-])", "iu").test(words);
 }
 
+// "the priority of <the task> to high": the cue, the task's words inside one sentence, then "to" and the value, which
+// ends the sentence or stands before punctuation or "and" (so "to high school" does not say high).
+function changedTo(token: string, cue: string, words: string): boolean {
+  const task = "(?:(?![.!?;](?:\\s|$)).)+?";
+  const end = "(?=\\s*(?:$|[.,;:!?)]|and(?![\\p{L}\\p{N}_-])))";
+  const source = "(?<![\\p{L}\\p{N}_-])" + cue + "\\s+(?:of|for)\\s+" + task + "\\s+to\\s+" + escapeRegExp(token) + end;
+  return new RegExp(source, "iu").test(words);
+}
+
 function cueTyped(key: string, value: SuggestValue, words: string): boolean | null {
-  if (key === "points" && typeof value === "number") return nextToCue(String(value), POINTS_CUE, words);
-  if (key === "priority" && typeof value === "string") return nextToCue(value.trim(), PRIORITY_CUE, words) || commanded(value.trim(), words);
+  if (key === "points" && typeof value === "number") {
+    return nextToCue(String(value), POINTS_CUE, words) || changedTo(String(value), POINTS_CUE, words);
+  }
+  if (key === "priority" && typeof value === "string") {
+    const word = value.trim();
+    return nextToCue(word, PRIORITY_CUE, words) || commanded(word, words) || changedTo(word, PRIORITY_CUE, words);
+  }
   return null;
 }
 

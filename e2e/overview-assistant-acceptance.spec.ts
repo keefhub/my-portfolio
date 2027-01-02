@@ -331,6 +331,7 @@ test("E2E-ACC-05: a task deletion shows the named task, deletes only after Confi
   await expect(card).toContainText("Cancelled");
   expect((await tasksOf(request)).map((t) => t.title)).toEqual(["Renew the domain"]);
   await sendInstruction(page, TASK_DEL_INSTR);
+  await expect(grp(page, "Proposed deletion")).toHaveCount(2);
   card = grp(page, "Proposed deletion").last();
   await expect(card).toContainText('Delete the task "Renew the domain"');
   expect((await tasksOf(request)).length).toBe(1);
@@ -766,7 +767,7 @@ test("E2E-ACC-20: the model's instruction text names every reply kind and every 
   expect(end).toBeGreaterThan(start);
   const text = answer.slice(start, end);
 
-  const kinds = [...new Set([...ASSISTANT_FAMILIES.flatMap((family) => family.kinds), ...TASK_KINDS])];
+  const kinds = [...new Set([...ASSISTANT_FAMILIES.flatMap((family) => Object.keys((family as unknown as { facts: object }).facts)), ...TASK_KINDS])];
   expect(kinds.length).toBeGreaterThan(10);
   for (const kind of kinds) expect(text, "kind " + kind).toContain('\\"kind\\":\\"' + kind + '\\"');
   expect(LIST_SECTIONS.length).toBeGreaterThan(0);

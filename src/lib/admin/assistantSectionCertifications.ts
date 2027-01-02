@@ -25,9 +25,9 @@ export const certificationsSection: SectionDescriptor<CertificationContent> = {
   unclear: "The assistant could not prepare a certification change from that. Nothing was changed. Try rewording it.",
   endpoint: "/api/admin/certifications/",
   fields: [
-    { key: "name", kind: "text", role: "name", on: "both" },
-    { key: "link", kind: "text", role: "link", on: "both", nullOnAdd: true },
-    { key: "badge", kind: "text", role: "link", on: "both", nullOnAdd: true },
+    { key: "name", kind: "text", fact: "name", on: "both" },
+    { key: "link", kind: "text", fact: { fact: "exact", row: "url" }, on: "both", nullOnAdd: true },
+    { key: "badge", kind: "text", fact: { fact: "exact", row: "icon" }, on: "both", nullOnAdd: true },
   ],
   rowKeys: KEYS,
   label: (c) => c.name,
@@ -73,7 +73,6 @@ export const certificationsSection: SectionDescriptor<CertificationContent> = {
     modelKinds: { add: "cert-add", edit: "cert-edit", delete: "cert-delete" },
     rules: {
       // A certification name is only the model's own words, so a name made of nothing but symbols must not pass as typed.
-      typing: "strict",
       // A certification delete reply may carry leftOut details, which are checked like an add's.
       leftOutOnDelete: true,
       // A certification needs a name on add; the other sections can be added from whatever is given.

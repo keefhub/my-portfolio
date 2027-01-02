@@ -733,7 +733,7 @@ test("E2E-ACC-20: nothing about subscriptions reaches the public pages, the feed
   await putIncome(request, 7654);
   const { page, close } = await ownerPage(browser);
   setReply(TAG_ADD("Zq-Pub-New"));
-  await sendText(page, "add a tag");
+  await sendText(page, "add a tag Zq-Pub-New");
   await btn(grp(page, "Proposed tag"), "Approve").click();
   await expect(logOf(page)).toContainText("Tag added.");
   await close();

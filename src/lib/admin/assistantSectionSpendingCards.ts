@@ -2,7 +2,6 @@ import { SUBSCRIPTION_CURRENCIES } from "@/lib/admin/subscriptions";
 import { cardProblemMessage, checkCardRename } from "@/lib/admin/spending";
 import { tagKey } from "@/lib/admin/taskTags";
 import { CARDS_ENDPOINT, cardApprove, type CardContent } from "@/lib/admin/assistantCardApprove";
-import { wordTyped } from "@/lib/admin/assistantText";
 import { cardDependents } from "@/lib/admin/assistantMoneyData";
 import { cappedNames, keepFields, keysWithin, orNone, text } from "@/lib/admin/assistantSectionKit";
 import type { Checked, Errors, SectionDescriptor } from "@/lib/admin/assistantSectionKit";
@@ -37,13 +36,6 @@ function check(working: CardDraft): Checked<CardDraft> {
   return { content: name.ok ? { ...working, name: name.name } : trim(working), errors };
 }
 
-// A currency counts as typed when the instruction holds it as a whole word; a blank one passes.
-function typedValues(values: Record<string, unknown>, instruction: string): boolean {
-  const currency = text(values.currency).trim();
-  if (currency === "") return true;
-  return wordTyped(currency, instruction);
-}
-
 export const spendingCardsSection: SectionDescriptor<CardDraft> = {
   noun: "card",
   article: "a",
@@ -51,8 +43,8 @@ export const spendingCardsSection: SectionDescriptor<CardDraft> = {
   unclear: "The assistant could not prepare a card change from that. Nothing was changed. Try rewording it.",
   endpoint: CARDS_ENDPOINT,
   fields: [
-    { key: "name", kind: "text", role: "name", on: "both", nullOnAdd: true },
-    { key: "currency", kind: "text", role: "plain", on: "both", nullOnAdd: true },
+    { key: "name", kind: "text", fact: "name", on: "both", nullOnAdd: true },
+    { key: "currency", kind: "text", fact: "choice", on: "both", nullOnAdd: true },
   ],
   rowKeys: KEYS,
   label: (c) => c.name,
@@ -104,7 +96,6 @@ export const spendingCardsSection: SectionDescriptor<CardDraft> = {
       acceptsProblems: (problems) => keysWithin(problems, KEYS),
     },
     suggestDefaults: { currency: "SGD" },
-    typed: typedValues,
     duplicate: () => cardProblemMessage("duplicate"),
     approve: () => cardApprove(),
     dependents: async (entry, loaders) => {

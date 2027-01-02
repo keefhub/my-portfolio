@@ -155,7 +155,6 @@ test("E2E-03: only the typed instruction and the date reach the answer service, 
 
 test("E2E-04: a value the section would refuse is marked on the proposal and nothing is saved", async ({ request }) => {
   const rows: { instruction: string; p: unknown; c: unknown; t: unknown; d: unknown; problems: Record<string, string> }[] = [
-    { instruction: "Add Hulu, CHF 10 a month, renews on the 5th", p: 10, c: "CHF", t: "monthly", d: 5, problems: { currency: "Choose a currency from the list." } },
     { instruction: "Add Hulu, SGD 10 weekly, renews on the 5th", p: 10, c: "SGD", t: "weekly", d: 5, problems: { period: "Choose Monthly or Yearly." } },
     { instruction: "Add Hulu, SGD -10 a month, renews on the 5th", p: -10, c: "SGD", t: "monthly", d: 5, problems: { price: "The price cannot be negative." } },
     { instruction: "Add Hulu, SGD 10 a month, renews on the 40th", p: 10, c: "SGD", t: "monthly", d: 40, problems: { day: "The renewal day must be a whole number from 1 to 31." } },
@@ -170,6 +169,11 @@ test("E2E-04: a value the section would refuse is marked on the proposal and not
     expect(proposal.problems, row.instruction).toEqual(row.problems);
     expect(await listSubs(request)).toHaveLength(0);
   }
+  // A currency the site does not hold is asked about, with no proposal.
+  setReply({ kind: "sub-add", name: "Hulu", price: 10, currency: "CHF", period: "monthly", day: 5, month: null, leftOut: [] });
+  const chf = await ownerPost(request, "Add Hulu, CHF 10 a month, renews on the 5th");
+  expect(chf.json).toEqual(msg("ask", '"CHF" was not understood. What is the currency of the subscription "Hulu"?'));
+  expect(await listSubs(request)).toHaveLength(0);
 });
 
 test("E2E-05: a missing value is marked, never guessed", async ({ request }) => {
@@ -211,27 +215,38 @@ test("E2E-05: a missing value is marked, never guessed", async ({ request }) => 
 
 test("E2E-06: a reply that is not what the owner typed or is malformed is unclear", async ({ request }) => {
   await seedSub(request, NET);
-  const rows: { instruction: string; reply: unknown }[] = [
-    { instruction: N1, reply: { ...ADDREPLY, name: "Disney" } },
-    { instruction: N1, reply: { ...ADDREPLY, price: 25 } },
-    { instruction: N1, reply: { ...ADDREPLY, currency: "USD" } },
-    { instruction: N1, reply: { ...ADDREPLY, period: "yearly" } },
-    { instruction: N1, reply: { ...ADDREPLY, day: 15 } },
-    { instruction: N1, reply: { ...ADDREPLY, month: 7 } },
+  const of = (fact: string): string => "What is the " + fact + ' of the subscription "Netflix"?';
+  const NAMELESS = "What is the name of this subscription?";
+  const rows: { instruction: string; reply: unknown; ask?: string; proposal?: true }[] = [
+    { instruction: N1, reply: { ...ADDREPLY, name: "Disney" }, ask: NAMELESS },
+    { instruction: N1, reply: { ...ADDREPLY, price: 25 }, ask: of("price") },
+    { instruction: N1, reply: { ...ADDREPLY, currency: "USD" }, proposal: true },
+    { instruction: N1, reply: { ...ADDREPLY, period: "yearly" }, ask: of("billing period") },
+    { instruction: N1, reply: { ...ADDREPLY, day: 15 }, ask: of("renewal day") },
+    { instruction: N1, reply: { ...ADDREPLY, month: 7 }, ask: of("renewal month") },
     { instruction: N1, reply: { ...ADDREPLY, name: "Netflix \u{1F680}" } },
     { instruction: N1, reply: { ...ADDREPLY, price: "15.90" } },
     { instruction: N1, reply: { ...ADDREPLY, day: "14" } },
     { instruction: N1, reply: { ...ADDREPLY, name: null } },
     { instruction: N1, reply: { ...ADDREPLY, leftOut: ["a", "b", "c", "d", "e", "f"] } },
-    { instruction: N1, reply: { ...ADDREPLY, leftOut: ["my phone number"] } },
+    { instruction: N1, reply: { ...ADDREPLY, leftOut: ["my phone number"] }, proposal: true },
     { instruction: N1, reply: '{"kind":"sub-add","name":"Netflix","pri' },
     { instruction: N2, reply: { kind: "sub-edit", target: "Netflix", set: { price: null }, leftOut: [] } },
-    { instruction: N2, reply: { kind: "sub-edit", target: "Disney", set: { price: 18.5 }, leftOut: [] } },
+    { instruction: N2, reply: { kind: "sub-edit", target: "Disney", set: { price: 18.5 }, leftOut: [] }, ask: NAMELESS },
   ];
   for (const [i, row] of rows.entries()) {
     setReply(row.reply);
     const r = await ownerPost(request, row.instruction);
-    expect(r.json, "row " + i).toEqual(msg("unclear", UNCLEAR));
+    if (row.ask !== undefined) {
+      expect(r.json, "row " + i).toEqual(msg("ask", row.ask));
+    } else if (row.proposal === true) {
+      expect(kindOf(r), "row " + i).toBe("list-add");
+      // The currency is the one the owner named, and a left-out detail nobody typed is dropped.
+      expect((r.json as { proposal: { content: unknown } }).proposal.content, "row " + i).toEqual(NET);
+      expect(r.text, "row " + i).not.toContain("my phone number");
+    } else {
+      expect(r.json, "row " + i).toEqual(msg("unclear", UNCLEAR));
+    }
     expect(await listSubs(request), "row " + i).toHaveLength(1);
   }
   setReply({ ...ADDREPLY, id: "x", published: true });
@@ -605,7 +620,6 @@ test("E2E-20: two matching subscriptions ask which one and show no card", async 
 
 test("E2E-21: a refused value is marked on its field and Approve is disabled", async ({ browser, request }) => {
   const rows: { instruction: string; p: number; c: string; t: string; d: number; field: string; message: string }[] = [
-    { instruction: "Add Hulu, CHF 10 a month, renews on the 5th", p: 10, c: "CHF", t: "monthly", d: 5, field: "Currency", message: "Choose a currency from the list." },
     { instruction: "Add Hulu, SGD 10 weekly, renews on the 5th", p: 10, c: "SGD", t: "weekly", d: 5, field: "Billing period", message: "Choose Monthly or Yearly." },
     { instruction: "Add Hulu, SGD -10 a month, renews on the 5th", p: -10, c: "SGD", t: "monthly", d: 5, field: "Price", message: "The price cannot be negative." },
     { instruction: "Add Hulu, SGD 10 a month, renews on the 40th", p: 10, c: "SGD", t: "monthly", d: 40, field: "Renewal day", message: "The renewal day must be a whole number from 1 to 31." },
@@ -629,6 +643,17 @@ test("E2E-21: a refused value is marked on its field and Approve is disabled", a
     expect(writes(requests.slice(mark))).toEqual(["POST /api/admin/assistant/"]);
     await close();
   }
+  // A currency the site does not hold is asked about, with no card.
+  reset();
+  setReply({ kind: "sub-add", name: "Hulu", price: 10, currency: "CHF", period: "monthly", day: 5, month: null, leftOut: [] });
+  const { page, requests, close } = await ownerPage(browser);
+  const mark = requests.length;
+  await sendInstruction(page, "Add Hulu, CHF 10 a month, renews on the 5th");
+  await expect(logOf(page)).toContainText('"CHF" was not understood. What is the currency of the subscription "Hulu"?');
+  await expect(grp(page, "Proposed subscription")).toHaveCount(0);
+  expect(await listSubs(request)).toHaveLength(0);
+  expect(writes(requests.slice(mark))).toEqual(["POST /api/admin/assistant/"]);
+  await close();
 });
 
 test("E2E-22: a subscription that changed or vanished since the proposal is refused", async ({ browser, request }) => {

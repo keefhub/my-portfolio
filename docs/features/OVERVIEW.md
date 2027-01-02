@@ -40,6 +40,8 @@ sweep confirms a decision that later features would otherwise reopen.
 
 19. Owner ruling (`docs/requirements/task-board-intent.md` §2.4, §5): task text (title, description, checklist items and notes on a task), and only that, may be sent to DeepInfra and Anthropic and to no other service, only for Ask, and only for a question that names no course; tags, priority, due date, column, time, estimate and sprint are never sent. This amends item 10 for task text only. [human: intent §2.4, §5] With one further exception: the Overview assistant, text the owner types into the Overview assistant, which may name task text, is also sent to Anthropic. For a follow-up the Overview assistant also sends the 10 most recent earlier turns of the open chat to Anthropic (the owner's messages and the model's own earlier reply texts); they are never stored or logged. [human: intent §4 of docs/requirements/assistant-fills-missing-fields-intent.md] For a new task the Overview assistant also sends the title, priority, points and tags of the 30 most recently changed tasks and the names of the board's columns and sprints, and never a description, note, checklist item, time entry or link. [human: intent §4 of docs/requirements/assistant-fills-missing-fields-intent.md]
 
+20. Owner ruling (`docs/requirements/assistant-understands-free-wording-intent.md` §4): an Overview assistant value may be worked out from the owner's words and is then marked with those words; this replaces the exact-words rule. Nothing is invented, nothing is saved before Approve and no stored data is sent to Anthropic.
+
 ## 3. Assumptions to Confirm
 
 Things the pipeline is treating as true but nobody has confirmed. Specs say which number they rely
@@ -189,3 +191,9 @@ One row per feature, appended by `/help-discover-this` Mode B and `/agentic-disc
 | Task board lanes and due labels in the admin panel | [admin-task-board-look](admin-task-board-look/story.md) |
 | Subscriptions order, toolbar and yearly chart in the admin panel | [admin-subscriptions-layout](admin-subscriptions-layout/story.md) |
 | Wording table and Knowledge base switch in the admin panel | [admin-wording-and-knowledge-base](admin-wording-and-knowledge-base/story.md) |
+| Values in everyday wording are understood and marked | [assistant-works-out-values-from-wording](assistant-works-out-values-from-wording/story.md) |
+| A loosely named entry is found and shown in full | [assistant-finds-loosely-named-entries](assistant-finds-loosely-named-entries/story.md) |
+| A whole experience entry is drafted from rough points | [assistant-drafts-experience-from-points](assistant-drafts-experience-from-points/story.md) |
+| The other written entries are drafted from points | [assistant-drafts-entries-from-points](assistant-drafts-entries-from-points/story.md) |
+| Keep talking about what was just approved | [assistant-follows-up-after-approve](assistant-follows-up-after-approve/story.md) |
+| Move or finish a task and ask about tasks | [assistant-moves-and-answers-tasks](assistant-moves-and-answers-tasks/story.md) |

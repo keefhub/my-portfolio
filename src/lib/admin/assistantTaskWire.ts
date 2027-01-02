@@ -50,6 +50,13 @@ const taskState = shape({
   links: listOf(linkRow),
 });
 
-export const taskEdit = shape({ taskId: isString, before: taskState, after: taskState, newTags: isStringList, addLinks: listOf(linkRow) });
+const EDIT_GUARDS = { taskId: isString, before: taskState, after: taskState, newTags: isStringList, addLinks: listOf(linkRow) };
+
+const unmarkedEdit = shape(EDIT_GUARDS);
+const markedEdit = shape({ ...EDIT_GUARDS, suggested: isSuggestedKeys });
+
+export const taskEdit: Guard<GuardOf<typeof markedEdit> | GuardOf<typeof unmarkedEdit>> = (
+  value,
+): value is GuardOf<typeof markedEdit> | GuardOf<typeof unmarkedEdit> => unmarkedEdit(value) || markedEdit(value);
 
 export const taskDeletion = shape({ taskId: isString, before: taskCore, columnName: isString });

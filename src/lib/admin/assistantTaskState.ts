@@ -37,6 +37,7 @@ export type TaskEdit = {
   after: TaskState;
   newTags: string[];
   addLinks: LinkRow[];
+  suggested?: string[];
 };
 
 export type TaskDeletion = { taskId: string; before: TaskCore; columnName: string };

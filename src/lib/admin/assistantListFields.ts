@@ -1,14 +1,17 @@
-import { typedChecks } from "@/lib/admin/assistantReader";
+import { draftMarks } from "@/lib/admin/assistantDraft";
+import type { Heard } from "@/lib/admin/assistantReader";
+import type { FromEntry } from "@/lib/admin/assistantParse";
+import type { SuggestSubject } from "@/lib/admin/assistantSuggest";
+import { readFacts, type FactDecl, type FactRecord, type ReadFactsResult, type WorkedMark } from "@/lib/admin/assistantWorkedOut";
 import { sectionOf } from "@/lib/admin/assistantListSections";
 import type { ListSection } from "@/lib/admin/assistantListSections";
-import type { FieldKind, FieldRole, SectionField } from "@/lib/admin/assistantSectionKit";
-import { isMonthText } from "@/lib/admin/months";
-import { isBoolean, isNumber, isString, isStringList, nullable, partial, where } from "@/lib/admin/wire";
+import type { FieldKind } from "@/lib/admin/assistantSectionKit";
+import { isBoolean, isNumber, isObject, isString, isStringList, nullable, partial, where } from "@/lib/admin/wire";
 import type { Guard } from "@/lib/admin/wire";
 
 // The values a list reply carries (fields of an add, set of an edit): which keys each section accepts, what each must look
-// like, and the checks that every value was typed in the instruction. The keys, kinds and roles are the section's own
-// (its descriptor's fields); nothing here knows a key. Client-safe: it reads nothing and writes nothing.
+// like, and the checks of where every value came from. The keys, kinds and fact rules are the section's own (its
+// descriptor's fields); nothing here knows a key. Client-safe: it reads nothing and writes nothing.
 
 const LIST_MAX = 50;
 export const LEFT_OUT_MAX = 5;
@@ -16,7 +19,7 @@ export const LEFT_OUT_MAX = 5;
 const finite = where(isNumber, Number.isFinite);
 const GUARDS: Record<FieldKind, Guard<unknown>> = {
   text: isString,
-  month: where(isString, isMonthText),
+  month: isString,
   flag: isBoolean,
   list: where(isStringList, (list) => list.length <= LIST_MAX),
   number: finite,
@@ -51,79 +54,94 @@ function readValues(source: unknown, taken: Record<string, Taken>): Record<strin
   return out;
 }
 
-export function readAddValues(section: ListSection, source: unknown): Record<string, unknown> | null {
-  const read = readValues(source, takenBy(section, "add"));
-  return read === null || sectionOf(section).rules.requiredAdd.some((key) => typeof read[key] !== "string") ? null : read;
+// A null the reply explains with quoted words ("said, not understood") is kept for the fact rule, past the shape guards.
+function readHeard(source: unknown, taken: Record<string, Taken>, from: readonly FromEntry[]): Record<string, unknown> | null {
+  if (!isObject(source)) return readValues(source, taken);
+  const unsaid = Object.keys(source).filter(
+    (key) => source[key] === null && Object.hasOwn(taken, key) && from.some((entry) => entry.field === key),
+  );
+  const read = readValues(Object.fromEntries(Object.entries(source).filter(([key]) => !unsaid.includes(key))), taken);
+  return read === null ? null : { ...read, ...Object.fromEntries(unsaid.map((key) => [key, null])) };
 }
 
-export function readSetValues(section: ListSection, source: unknown): Record<string, unknown> | null {
-  return readValues(source === undefined ? {} : source, takenBy(section, "set"));
+export function readAddValues(section: ListSection, source: unknown, from: readonly FromEntry[] = []): Record<string, unknown> | null {
+  const taken = takenBy(section, "add");
+  const read = readHeard(source, taken, from);
+  const missing = (key: string): boolean => typeof read?.[key] !== "string" && read?.[key] !== null;
+  return read === null || sectionOf(section).rules.requiredAdd.some(missing) ? null : read;
 }
 
-// What the section says a key is for; a key it does not declare has no shared check.
-function roleOf(fields: readonly SectionField[], key: string): FieldRole {
-  return fields.find((field) => field.key === key)?.role ?? "plain";
+export function readSetValues(section: ListSection, source: unknown, from: readonly FromEntry[] = []): Record<string, unknown> | null {
+  const set = source === undefined ? {} : source;
+  const taken = takenBy(section, "set");
+  return readHeard(set, taken, from);
+}
+
+function factsOn(section: ListSection, on: "add" | "set"): FactRecord {
+  return Object.fromEntries(
+    sectionOf(section).fields.flatMap((field) => (field.on === "both" || field.on === on ? [[field.key, field.fact]] : [])),
+  );
+}
+
+function factsRead(section: ListSection, facts: FactRecord, values: Record<string, unknown>, heard: Heard): ReadFactsResult {
+  const subject: SuggestSubject = section;
+  const { instruction: ownerWords, today, from, earlier } = heard;
+  return readFacts({ facts, values, from, earlier, ownerWords, today, subject });
+}
+
+// The values of a section, each read by its rule. A null nobody explained is dropped, unless it clears a stored value. A
+// key the section's resolver asks about keeps the reply's words when nothing backs them.
+export function readSectionFacts(section: ListSection, on: "add" | "set", values: Record<string, unknown>, heard: Heard): ReadFactsResult {
+  const record = factsOn(section, on);
+  // What stands under `set` changes an existing entry.
+  const read = on === "add" ? factsRead(section, record, values, heard) : factsRead(section, { set: record }, { set: values }, heard);
+  const held = on === "add" ? read.values : (read.values.set as Record<string, unknown>);
+  const { fields, resolverAsks = [] } = sectionOf(section);
+  const clears = (key: string): boolean => on === "set" && fields.some((field) => field.key === key && field.setKind === "nullableNumber");
+  const left = read.absent.filter((key) => resolverAsks.includes(key));
+  return {
+    ...read,
+    absent: read.absent.filter((key) => !left.includes(key)),
+    values: {
+      ...Object.fromEntries(Object.entries(held).filter(([key, value]) => value !== null || clears(key))),
+      ...Object.fromEntries(left.map((key) => [key, values[key]])),
+    },
+  };
+}
+
+// The words a target is found by: the owner's own, else the ones the reply quoted for it; null when neither names it.
+export function readTarget(section: ListSection, target: string, heard: Heard): string | null {
+  const read = factsRead(section, { target: "target" }, { target }, heard);
+  return read.absent.length > 0 ? null : String(read.values.target);
+}
+
+const declaredOf = (fact: FactDecl) => (typeof fact === "string" ? { fact, row: undefined } : fact);
+
+// The values of a section under the card row each marks.
+export function rowValues(section: ListSection, values: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    sectionOf(section).fields.flatMap((field) =>
+      values[field.key] === undefined ? [] : [[declaredOf(field.fact).row ?? field.key, values[field.key]]],
+    ),
+  );
+}
+
+// The marks of the drafted texts and of the web addresses of the lists of names, checked against the owner's words and the
+// stored entry; null when one has no basis.
+export function sectionDraftMarks(section: ListSection, values: Record<string, unknown>, backing: string, heard: Heard): WorkedMark[] | null {
+  const drafts = sectionOf(section).fields.flatMap((field) => {
+    const declared = declaredOf(field.fact);
+    const linksOnly = declared.fact === "name" && field.kind === "list";
+    if (declared.fact !== "drafted" && !linksOnly) return [];
+    const texts = stringsOf(values[field.key]).map((text) => ({ key: field.key, text, linksOnly }));
+    return texts.map((draft) => ({ draft, row: declared.row ?? field.key }));
+  });
+  const marks = draftMarks(drafts.map(({ draft }) => draft), backing, heard);
+  const rowOf = (key: string): string => drafts.find(({ draft }) => draft.key === key)?.row ?? key;
+  return marks === null ? null : marks.map((mark) => ({ ...mark, key: rowOf(mark.key) }));
 }
 
 export function stringsOf(value: unknown): string[] {
   if (typeof value === "string") return [value];
   return Array.isArray(value) ? value.filter(isString) : [];
-}
-
-const CURRENT_WORDS = /\b(?:now|present|current|currently|today|ongoing|to date|still)\b/i;
-const MONTH_FULL = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-
-function monthTyped(month: string, instruction: string): boolean {
-  if (instruction.includes(month)) return true;
-  const year = month.slice(0, 4);
-  const number = Number(month.slice(5, 7));
-  const full = MONTH_FULL[number - 1];
-  const name = `(?:${full}|${full.slice(0, 3)})`;
-  const gap = "[\\s.,]*(?:of\\s+)?";
-  const padded = String(number).padStart(2, "0");
-  const dated = [
-    `\\b${name}${gap}${year}\\b`,
-    `\\b${year}${gap}${name}\\b`,
-    `\\b0?${number}\\s*/\\s*${year}\\b`,
-    `\\b${year}\\s*/\\s*${padded}\\b`,
-  ];
-  return dated.some((pattern) => new RegExp(pattern, "i").test(instruction));
-}
-
-// Whether every value, the target and the left-out details were typed in the instruction.
-export function valuesTyped(
-  section: ListSection,
-  values: Record<string, unknown>,
-  target: string | null,
-  leftOut: readonly string[],
-  instruction: string,
-): boolean {
-  const { named, target: targetIsTyped, leftOut: leftOutIsTyped } = typedChecks(instruction, sectionOf(section).rules.typing);
-  if (target !== null && !targetIsTyped(target)) return false;
-  const { fields } = sectionOf(section);
-  for (const [key, value] of Object.entries(values)) {
-    const role = roleOf(fields, key);
-    if (role === "name" && !stringsOf(value).every(named)) return false;
-    if (role === "link" && typeof value === "string" && value.trim() !== "" && !instruction.includes(value.trim())) return false;
-    if (role === "month" && typeof value === "string" && !monthTyped(value, instruction)) return false;
-    if (role === "current" && value === true && !CURRENT_WORDS.test(instruction)) return false;
-  }
-  const { typed } = sectionOf(section);
-  if (typed !== undefined && !typed(values, instruction, target === null)) return false;
-  return leftOutIsTyped(leftOut);
-}
-
-// Whether the numbers and web addresses of the section's prose values appear in the haystack.
-export function proseSafe(section: ListSection, values: Record<string, unknown>, haystackOf: (key: string) => string): boolean {
-  const { fields } = sectionOf(section);
-  for (const [key, value] of Object.entries(values)) {
-    const role = roleOf(fields, key);
-    if (role !== "prose" && role !== "plain") continue;
-    const haystack = haystackOf(key);
-    for (const prose of stringsOf(value)) {
-      const tokens = [...(role === "prose" ? (prose.match(/\d+/g) ?? []) : []), ...(prose.match(/https?:\/\/\S+/gi) ?? [])];
-      if (!tokens.every((token) => haystack.includes(token))) return false;
-    }
-  }
-  return true;
 }

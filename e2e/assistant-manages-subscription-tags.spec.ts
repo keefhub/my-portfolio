@@ -290,13 +290,13 @@ test.describe("assistant subscription tags browser flows", () => {
     const { page, close } = await ownerPage(browser);
 
     setReply(TAG_ADD("a".repeat(30)));
-    await sendInstruction(page, "add a tag of 30");
+    await sendInstruction(page, "add a tag " + "a".repeat(30));
     await expect(addGroup(page)).toHaveCount(1);
     await expect(field(addGroup(page).last(), "Name")).not.toContainText("Problem:");
     await expect(btn(addGroup(page).last(), "Approve")).toBeEnabled();
 
     setReply(TAG_ADD("b".repeat(31)));
-    await sendInstruction(page, "add a tag of 31");
+    await sendInstruction(page, "add a tag " + "b".repeat(31));
     await expect(addGroup(page)).toHaveCount(2);
     await expect(field(addGroup(page).last(), "Name")).toContainText("A tag name can be at most 30 characters.");
     await expect(btn(addGroup(page).last(), "Approve")).toBeDisabled();

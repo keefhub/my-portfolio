@@ -118,7 +118,6 @@ const addReply = (o: Record<string, unknown>) => ({
 });
 const editReply = (target: string, set: Record<string, unknown>) => ({ kind: "note-edit", target, targetCourse: null, set, append: null, leftOut: [] });
 const POST1 = "Add a note on subnet masks under the Networking main topic";
-const UNCLEAR = "The assistant could not prepare a note change from that. Nothing was changed. Try rewording it.";
 type J = { [k: string]: J };
 
 test.beforeEach(() => reset());
@@ -272,7 +271,8 @@ test("E2E-12: a main topic the owner did not write is unclear", async ({ request
   await seedA(request);
   setReply(addReply({ title: "Ports", text: "Ports", mainTopic: "Quantum" }));
   const r = await ownerPost(request, "Add a note on ports under Networking");
-  expect(r.json).toEqual({ kind: "message", reason: "unclear", text: UNCLEAR });
+  expect(r.json).toEqual({ kind: "message", reason: "ask", text: ASK2 });
+  expect(await listNotes(request)).toHaveLength(2);
 });
 
 test("E2E-13: stored titles never reach the model", async ({ request }) => {

@@ -201,13 +201,19 @@ test("E2E-05 [guard]: a figure, a link or a value nobody typed is refused", asyn
     [IH, editReply({ headline: "See https://example.com" })],
     ["write a short about paragraph for my profile", editReply({ addAbout: ["I have shipped for 12 years."] })],
     ["write a short about paragraph for my profile", editReply({ addAbout: ["Read https://example.com/me"] })],
-    ["change my name", editReply({ name: "Keith Tan" })],
-    ["change my email", editReply({ email: "keith@example.org" })],
     [IH, editReply({ headline: "Careful Engineer 🚀" })],
   ];
   for (const [instruction, reply] of rows) {
     const r = await ask(request, instruction, reply);
     expect(r.json, JSON.stringify(reply)).toEqual(UNCLEAR_R);
+  }
+  const asked: [string, unknown, string][] = [
+    ["change my name", editReply({ name: "Keith Tan" }), "What is the name of this profile?"],
+    ["change my email", editReply({ email: "keith@example.org" }), "What is the email address of this profile?"],
+  ];
+  for (const [instruction, reply, text] of asked) {
+    const r = await ask(request, instruction, reply);
+    expect(r.json, JSON.stringify(reply)).toEqual({ kind: "message", reason: "ask", text });
   }
   const c = await ask(request, IH, editReply({ headline: "   " }));
   expect(c.json).toEqual({ kind: "message", reason: "rule", text: "The headline cannot be empty. Nothing was changed." });
@@ -393,8 +399,12 @@ test("E2E-12: the date word is resolved and marked unless the owner typed it", a
   const b = await ask(request, IA, { ...RM, date: "today" });
   expect((b.json as PostAdd).proposal.content.date).toBe("2026-12-11");
   expect((b.json as PostAdd).proposal.suggested).toEqual(["date"]);
-  expect((await ask(request, IA, { ...RM, date: "tomorrow" })).json).toEqual(UNCLEAR_P);
-  expect((await ask(request, IA, { ...RM, date: "5 December" })).json).toEqual(UNCLEAR_P);
+  const c = (await ask(request, IA, { ...RM, date: "tomorrow" })).json as PostAdd;
+  expect(c.proposal.content.date).toBe("2026-12-12");
+  expect(c.proposal.suggested).toEqual(["date"]);
+  const d = (await ask(request, IA, { ...RM, date: "5 December" })).json as PostAdd;
+  expect(d.proposal.content.date).toBe("2026-12-11");
+  expect(d.proposal.suggested).toEqual(["date"]);
   const e = await ask(request, IA + ", dated friday", { ...RM, date: "friday" });
   expect((e.json as PostAdd).proposal.content.date).toBe("2026-12-18");
   expect("suggested" in (e.json as PostAdd).proposal).toBe(false);
@@ -407,13 +417,19 @@ test("E2E-13 [guard]: a figure, a link or an address nobody typed is refused", a
     { ...base, title: "Top 5 rollback steps" },
     { ...base, body: "See https://example.com/rollback" },
     { ...base, excerpt: "Done in 3 steps" },
-    { ...base, address: "other-plan" },
-    { ...base, date: "2026-12-01" },
     { ...base, title: "Rollback steps 🚀" },
   ];
   for (const reply of rows) {
     expect((await ask(request, IW, reply)).json, JSON.stringify(reply)).toEqual(UNCLEAR_P);
   }
+  const address = (await ask(request, IW, { ...base, address: "other-plan" })).json as PostAdd;
+  expect(address.kind).toBe("post-add");
+  expect(address.proposal.content.slug).toBe("rollback-steps");
+  expect(address.proposal.suggested).toContain("slug");
+  const dated = (await ask(request, IW, { ...base, date: "2026-12-01" })).json as PostAdd;
+  expect(dated.kind).toBe("post-add");
+  expect(dated.proposal.content.date).toBe("2026-12-11");
+  expect(dated.proposal.suggested).toContain("date");
   const ok = await ask(request, IW, {
     ...base,
     title: "Rollback steps",

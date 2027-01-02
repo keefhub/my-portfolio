@@ -2,9 +2,10 @@ import type { MoneyData } from "./assistantMoneyData";
 import type { BoardData } from "./assistantTaskState";
 import type { ListItem, ListSection } from "./assistantListSections";
 import type { NoteRecord } from "./assistantNotes";
-import type { ModelReply } from "./assistantParse";
+import type { FromEntry, ModelReply } from "./assistantParse";
 import type { PostRecord } from "./assistantPosts";
 import type { PickState } from "./assistantQuestion";
+import type { FactRecord } from "./assistantWorkedOut";
 import type { NoteSummary } from "./notes";
 import type { ProfileContent } from "./profile";
 import type { SpendingAmount } from "./spending";
@@ -26,12 +27,15 @@ export type RecordLoaders = {
   readSpendingAmounts(year: number): Promise<SpendingAmount[]>;
 };
 
-export type ReaderContext = RecordLoaders & PickState & { instruction: string; today: string; tagNames: readonly string[] };
+// earlierFrom: the words the open chat's earlier model replies quoted for their values.
+export type ReaderContext = RecordLoaders &
+  PickState & { instruction: string; today: string; tagNames: readonly string[]; earlierFrom?: readonly FromEntry[] };
 
-// One family of model kinds and the one reader that answers all of them. cutOffKinds are the kinds a reply cut off after its
-// first words is still read as; each is one of kinds.
+// One family of model kinds and the one reader that answers all of them. facts declares, for each kind the family claims,
+// how each key of its reply is read. cutOffKinds are the kinds a reply cut off after its first words is still read as;
+// each is one of the claimed kinds.
 export type ReplyFamily<Result> = {
-  kinds: readonly string[];
   cutOffKinds: readonly string[];
+  facts: Readonly<Record<string, FactRecord>>;
   read(reply: ModelReply, ctx: ReaderContext): Promise<Result>;
 };

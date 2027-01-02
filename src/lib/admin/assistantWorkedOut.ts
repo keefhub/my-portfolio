@@ -5,7 +5,7 @@ import type { FromEntry } from "./assistantParse";
 import { MONTHLY_WORDS, SUGGEST_FIELDS, YEARLY_WORDS, suggestedKeys } from "./assistantSuggest";
 import type { FieldPolicy, SuggestSubject, SuggestValue } from "./assistantSuggest";
 import { normalise, saidFigures, saidWhole, typedIn, wholeMentions, wordTyped } from "./assistantText";
-import { backsName } from "./assistantWordFit";
+import { backsName, wordFit } from "./assistantWordFit";
 import { MONTH_NAMES, SUBSCRIPTION_CURRENCIES } from "./subscriptions";
 import { isDayText } from "./calendar";
 import { isMonthText } from "./months";
@@ -138,7 +138,7 @@ function saidMonth(value: string, ownerWords: string): boolean {
 }
 
 // Whether the month was typed with its year, as "March 2025", "03/2025" or "2025-03".
-function monthTyped(month: string, words: string): boolean {
+export function monthTyped(month: string, words: string): boolean {
   if (words.includes(month)) return true;
   const year = month.slice(0, 4);
   const number = Number(month.slice(5, 7));
@@ -363,7 +363,7 @@ function currencyOutcome(value: unknown, f: Field): Outcome {
 
 // ---- Other choices
 
-const CURRENT_WORDS = /\b(?:now|present|current|currently|today|ongoing|to date|still)\b/i;
+export const CURRENT_WORDS = /\b(?:now|present|current|currently|today|ongoing|to date|still)\b/i;
 
 function renewalMonthNamed(words: string): number[] {
   const pattern = new RegExp(`(?<!\\p{L})${MONTH_NAME}(?!\\p{L})`, "giu");
@@ -406,15 +406,38 @@ function standsTyped(value: string, f: Field): boolean {
   return typedBySuggest(value, f) ?? typedIn(f.ownerWords)(value);
 }
 
+// Whether a typed word stands for a word of the value only as a short form of scattered letters ("at" for "Architect").
+function onlyScattered(typed: string, value: string): boolean {
+  const fits = value.split(/\s+/).map((word) => wordFit(typed, word));
+  return fits.includes("weak") && !fits.includes("strong") && !fits.includes("same");
+}
+
+// The words of the owner's whole message that back a name. Scattered letters count only in quoted words, which say what
+// they stand for; elsewhere an ordinary word would back an invented name. Quoted words that hold only part of the name are
+// read first, and then are the words of the mark.
+function searchedName(value: string, ownerWords: string, f: Field): string | null {
+  const parts = f.quoted.map((entry) => ({ words: entry.words, typed: entry.words.split(/\s+/) }));
+  for (const { words, typed } of [...parts, { words: "", typed: [] as string[] }]) {
+    const found = backsName(value, `${words} ${ownerWords}`);
+    if (found === null) continue;
+    const used = found === "" ? [] : found.split(" ");
+    const quotedUsed = used.filter((word) => typed.includes(word));
+    if (used.some((word) => !typed.includes(word) && onlyScattered(word, value))) continue;
+    if (words === "") return found;
+    if (quotedUsed.length > 0) return words;
+  }
+  return null;
+}
+
 function nameOutcome(value: unknown, f: Field): Outcome {
   if (typeof value !== "string") return { type: "pass", value };
   if (standsTyped(value, f)) return copied(value);
   const compare = f.compare ?? ((text: string) => text);
   const backs = (words: string): string | null => backsName(compare(value), compare(words));
   const quoted = f.quoted.find((entry) => backs(entry.words) !== null)?.words ?? earlierWords(f, (words) => backs(words) !== null);
-  // Quoted words that hold the whole value leave nothing worked out. A name the assistant may word itself is not searched
-  // for in the owner's words.
-  const searched = f.policy === "judgement" ? null : backs(f.ownerWords);
+  // A name the assistant may word itself is not searched for in the owner's words.
+  const searched = f.policy === "judgement" ? null : searchedName(compare(value), compare(f.ownerWords), f);
+  // Quoted words that hold the whole value leave nothing worked out.
   const found = quoted === null ? searched : backs(quoted) === "" ? "" : quoted;
   if (found === "") return f.policy === "worded" ? { type: "suggested", value } : copied(value);
   if (found !== null) return worked(value, found);

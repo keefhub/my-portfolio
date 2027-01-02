@@ -566,23 +566,67 @@ test("E2E-14: a value the owner never typed gives the unclear message", async ({
   await seed(request, PROJ, P1, 0);
   const befores = [await listOf(request, EXP), await listOf(request, PROJ)];
   const xfields = { title: "Dev", company: "Acme", start: "2024-03", description: "building tools" };
-  const runs: { instruction: string; reply: unknown }[] = [
-    { instruction: "add a project Alpha", reply: { kind: "list-add", section: "projects", fields: { title: "Alpha", github: "https://invented.example/a" }, leftOut: [] } },
-    { instruction: "add a project Alpha", reply: { kind: "list-add", section: "projects", fields: { title: "Other Name" }, leftOut: [] } },
-    { instruction: "delete my Acme job", reply: { kind: "list-delete", section: "experience", target: "Globex" } },
-    { instruction: "add a job: Dev at Acme from March 2024 to now, building tools", reply: { kind: "list-add", section: "experience", fields: { ...xfields, start: "2023-03", current: true }, leftOut: [] } },
-    { instruction: "add a job: Dev at Acme from March 2024 to now, building tools", reply: { kind: "list-add", section: "experience", fields: { ...xfields, end: "2025-06", current: false }, leftOut: [] } },
-    { instruction: "add a job: Dev at Acme from March 2024, building tools", reply: { kind: "list-add", section: "experience", fields: { ...xfields, current: true }, leftOut: [] } },
-    { instruction: "add a job: Dev at Acme from March 2024 to June 2025, building tools", reply: { kind: "list-add", section: "experience", fields: { ...xfields, start: "2025-03", end: "2025-06", current: false }, leftOut: [] } },
-    { instruction: "add a project Alpha, a thing", reply: { kind: "list-add", section: "projects", fields: { title: "Alpha", description: "A thing built in 1999" }, leftOut: [] } },
-    { instruction: "add a project Alpha, a thing", reply: { kind: "list-add", section: "projects", fields: { title: "Alpha", description: "See https://example.com/x" }, leftOut: [] } },
-    { instruction: "add a project Alpha", reply: { kind: "list-add", section: "projects", fields: { title: "Alpha" }, leftOut: ["issued 1999"] } },
-    { instruction: "change the Greenhouse Monitor description to a robot", reply: { kind: "list-edit", section: "projects", target: "Greenhouse Monitor", set: { description: "A robot used by 40 farms" }, leftOut: [] } },
+  const asks = (text: string) => ({ kind: "message", reason: "ask", text });
+  const runs: { instruction: string; reply: unknown; expected: unknown }[] = [
+    {
+      instruction: "add a project Alpha",
+      reply: { kind: "list-add", section: "projects", fields: { title: "Alpha", github: "https://invented.example/a" }, leftOut: [] },
+      expected: asks('What is the GitHub link of the project "Alpha"?'),
+    },
+    {
+      instruction: "add a project Alpha",
+      reply: { kind: "list-add", section: "projects", fields: { title: "Other Name" }, leftOut: [] },
+      expected: asks("What is the title of this project?"),
+    },
+    {
+      instruction: "delete my Acme job",
+      reply: { kind: "list-delete", section: "experience", target: "Globex" },
+      expected: asks("What is the name of this experience entry?"),
+    },
+    {
+      instruction: "add a job: Dev at Acme from March 2024 to now, building tools",
+      reply: { kind: "list-add", section: "experience", fields: { ...xfields, start: "2023-03", current: true }, leftOut: [] },
+      expected: asks('What is the start month of the experience entry "Dev"?'),
+    },
+    {
+      instruction: "add a job: Dev at Acme from March 2024 to now, building tools",
+      reply: { kind: "list-add", section: "experience", fields: { ...xfields, end: "2025-06", current: false }, leftOut: [] },
+      expected: asks('What is the end month of the experience entry "Dev"?'),
+    },
+    {
+      instruction: "add a job: Dev at Acme from March 2024, building tools",
+      reply: { kind: "list-add", section: "experience", fields: { ...xfields, current: true }, leftOut: [] },
+      expected: asks('What is the end month of the experience entry "Dev"?'),
+    },
+    {
+      instruction: "add a job: Dev at Acme from March 2024 to June 2025, building tools",
+      reply: { kind: "list-add", section: "experience", fields: { ...xfields, start: "2025-03", end: "2025-06", current: false }, leftOut: [] },
+      expected: asks('What is the start month of the experience entry "Dev"?'),
+    },
+    {
+      instruction: "add a project Alpha, a thing",
+      reply: { kind: "list-add", section: "projects", fields: { title: "Alpha", description: "A thing built in 1999" }, leftOut: [] },
+      expected: UNCLEAR_REPLY,
+    },
+    {
+      instruction: "add a project Alpha, a thing",
+      reply: { kind: "list-add", section: "projects", fields: { title: "Alpha", description: "See https://example.com/x" }, leftOut: [] },
+      expected: UNCLEAR_REPLY,
+    },
+    {
+      instruction: "change the Greenhouse Monitor description to a robot",
+      reply: { kind: "list-edit", section: "projects", target: "Greenhouse Monitor", set: { description: "A robot used by 40 farms" }, leftOut: [] },
+      expected: UNCLEAR_REPLY,
+    },
   ];
   for (const run of runs) {
     const r = await ask(request, run.instruction, run.reply);
-    expect(r.json, JSON.stringify(run.reply)).toEqual(UNCLEAR_REPLY);
+    expect(r.json, JSON.stringify(run.reply)).toEqual(run.expected);
   }
+  // A left-out detail the owner never typed is dropped, not a refusal.
+  const dropped = await ask(request, "add a project Alpha", { kind: "list-add", section: "projects", fields: { title: "Alpha" }, leftOut: ["issued 1999"] });
+  expect(dropped.json).toMatchObject({ kind: "list-add", proposal: { content: { title: "Alpha" }, note: null } });
+  expect(JSON.stringify(dropped.json)).not.toContain("1999");
   expect(await listOf(request, EXP)).toEqual(befores[0]);
   expect(await listOf(request, PROJ)).toEqual(befores[1]);
   const control = await ask(request, "change the Greenhouse Monitor description to say it runs daily", {
@@ -611,7 +655,6 @@ test("E2E-15: a malformed list reply is unclear, and the marks (c) (r) (tm) are 
     { instruction: robot, reply: { kind: "list-delete", section: "projects" } },
     { instruction: robot, reply: { kind: "list-add", section: "projects" } },
     { instruction: robot, reply: { kind: "list-add", section: "projects", fields: { title: 5 } } },
-    { instruction: "add a job Dev, March 2024", reply: { kind: "list-add", section: "experience", fields: { title: "Dev", start: "March 2024" } } },
     { instruction: "add a project Alpha", reply: { kind: "list-add", section: "projects", fields: { title: "Alpha ✅" }, leftOut: [] } },
     { instruction: "add a project Alpha", reply: { kind: "list-add", section: "projects", fields: { title: "Alpha" }, leftOut: "x" } },
   ];
@@ -619,6 +662,9 @@ test("E2E-15: a malformed list reply is unclear, and the marks (c) (r) (tm) are 
     const r = await ask(request, run.instruction, run.reply);
     expect(r.json, JSON.stringify(run.reply)).toEqual(UNCLEAR_REPLY);
   }
+  // A month in words is read, so the company the owner left out is asked about.
+  const worded = await ask(request, "add a job Dev, March 2024", { kind: "list-add", section: "experience", fields: { title: "Dev", start: "March 2024" } });
+  expect(worded.json).toEqual({ kind: "message", reason: "ask", text: 'What is the company of the experience entry "Dev"?' });
   const a = await ask(request, "add Microsoft Azure Fundamentals as a category", {
     kind: "list-add",
     section: "tech-stack",

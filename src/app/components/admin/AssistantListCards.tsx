@@ -5,7 +5,7 @@ import { changedRowKeys, sectionOf } from "@/lib/admin/assistantListSections";
 import type { ListSection, SectionContent } from "@/lib/admin/assistantListSections";
 import { listMessages } from "@/lib/admin/assistantLists";
 import type { ListAddReply, ListDeleteReply, ListEditReply } from "@/lib/admin/assistantLists";
-import { Changed, Field, Line, Problem, Rows, changeOutcome } from "./AssistantCardParts";
+import { Changed, Field, Line, Problem, Rows, changeOutcome, markOf } from "./AssistantCardParts";
 import type { ChangeCardSpec } from "./AssistantCardParts";
 
 function addTitle(section: ListSection, content: SectionContent): string {
@@ -38,7 +38,7 @@ export function listAddSpec(reply: ListAddReply): ChangeCardSpec {
       <>
         {rows(content).map((row) => (
           <Field key={row.key} name={row.label}>
-            <Line text={row.value} suggested={suggested.includes(row.key)} />
+            <Line text={row.value} suggested={suggested.includes(row.key)} worked={markOf(reply.marks, row.key)} />
             <Problem message={problems[row.key]} />
           </Field>
         ))}
@@ -76,6 +76,7 @@ export function listEditSpec(reply: ListEditReply): ChangeCardSpec {
               after={after[index].value}
               changed={rules.rowChanged(row.key, changedKeys, problems)}
               problem={problems[row.key]}
+              worked={markOf(reply.marks, row.key)}
             />
           </Field>
         ))}

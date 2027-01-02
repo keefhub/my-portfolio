@@ -18,6 +18,10 @@ const SUBS = "/api/admin/subscriptions/";
 const CARDS = "/api/admin/subscriptions/cards/";
 const INCOME = "/api/admin/subscriptions/income/";
 const SPENDING = "/api/admin/subscriptions/spending/";
+const CERTS = "/api/admin/certifications/";
+const EXPERIENCE = "/api/admin/experience/";
+const PROJECTS = "/api/admin/projects/";
+const TECH = "/api/admin/tech-stack/";
 const setting = (name: string): string => process.env[name] ?? "";
 const OWNER = { sub: "owner-1", email: setting("ADMIN_EMAIL"), name: "Owner Test", emailVerified: true };
 const TODAY = "2027-01-15";
@@ -447,4 +451,120 @@ test("E2E-13: a month or amount that cannot be read is named and asked about", a
   });
 
   expect(await stored()).toEqual(before);
+});
+
+type ListMarked = {
+  kind?: string;
+  section?: string;
+  proposal?: { content: Record<string, unknown> };
+  edit?: { entryId: string; after: Record<string, unknown> };
+  marks?: { worked?: { key: string; words: string; value?: string }[] };
+};
+
+async function seedEntry(request: APIRequestContext, url: string, content: unknown): Promise<string> {
+  const added = await send(request, "POST", url, { position: 0, content });
+  expect(added.status).toBe(200);
+  return (added.json as { id: string }).id;
+}
+
+const listOf = async (request: APIRequestContext, url: string): Promise<unknown> => (await send(request, "GET", url)).json;
+
+function expectMarks(reply: ListMarked, mark: { key: string; words: string; value?: string }): void {
+  expect(reply.marks?.worked).toHaveLength(1);
+  expect(reply.marks?.worked).toEqual(expect.arrayContaining([expect.objectContaining(mark)]));
+}
+
+test("E2E-15: a short form adds a tool to a category and is marked", async ({ request }) => {
+  reset();
+  const id = await seedEntry(request, TECH, { category: "Frontend", tools: [{ name: "React", icon: "" }] });
+  const before = await listOf(request, TECH);
+  const reply = (await assist(request, "add js to frontend", {
+    kind: "list-edit",
+    section: "tech-stack",
+    target: "Frontend",
+    set: { addTools: ["JavaScript"] },
+    leftOut: [],
+    from: [{ field: "addTools", words: "js", value: "JavaScript" }],
+  })) as ListMarked;
+  expect(reply.kind).toBe("list-edit");
+  expect(reply.edit?.entryId).toBe(id);
+  expect(reply.edit?.after.tools).toEqual([
+    { name: "React", icon: "" },
+    { name: "JavaScript", icon: "" },
+  ]);
+  expectMarks(reply, { key: "tools", words: "js", value: "JavaScript" });
+  expect(await listOf(request, TECH)).toEqual(before);
+});
+
+test("E2E-16: a certification named by its short form is proposed in full and marked", async ({ request }) => {
+  reset();
+  const name = "AWS Certified Solutions Architect - Associate";
+  const before = await listOf(request, CERTS);
+  const reply = (await assist(request, "passed my aws saa", {
+    kind: "cert-add",
+    name,
+    link: null,
+    badge: null,
+    leftOut: [],
+    from: [{ field: "name", words: "aws saa" }],
+  })) as ListMarked;
+  expect(reply.kind).toBe("list-add");
+  expect(reply.section).toBe("certifications");
+  expect(reply.proposal?.content).toEqual({ name, icon: "", url: "" });
+  expectMarks(reply, { key: "name", words: "aws saa" });
+  expect(await listOf(request, CERTS)).toEqual(before);
+});
+
+test("E2E-17: a mistyped word in a new project title is corrected and marked", async ({ request }) => {
+  reset();
+  const id = await seedEntry(request, PROJECTS, {
+    title: "Garden tracker",
+    shortDesc: "Tracks the garden.",
+    description: [],
+    tech: ["Python"],
+    github: "",
+    demo: "",
+  });
+  const before = await listOf(request, PROJECTS);
+  const reply = (await assist(request, "rename the Garden tracker project to Gradening planner", {
+    kind: "list-edit",
+    section: "projects",
+    target: "Garden tracker",
+    set: { title: "Gardening planner" },
+    leftOut: [],
+    from: [{ field: "title", words: "Gradening" }],
+  })) as ListMarked;
+  expect(reply.kind).toBe("list-edit");
+  expect(reply.edit?.entryId).toBe(id);
+  expect(reply.edit?.after.title).toBe("Gardening planner");
+  expectMarks(reply, { key: "title", words: "Gradening" });
+  expect(await listOf(request, PROJECTS)).toEqual(before);
+});
+
+test("E2E-18: a start month in everyday wording is worked out and marked", async ({ request }) => {
+  reset();
+  const id = await seedEntry(request, EXPERIENCE, {
+    year: "2024",
+    title: "Developer",
+    company: "Acme Pte Ltd",
+    duration: "Jan 2024 – present",
+    description: "Builds things.",
+    details: [],
+    startMonth: "2024-01",
+    endMonth: "",
+    current: true,
+  });
+  const before = await listOf(request, EXPERIENCE);
+  const reply = (await assist(request, "change the start month of the Acme Pte Ltd job to last March", {
+    kind: "list-edit",
+    section: "experience",
+    target: "Acme Pte Ltd",
+    set: { start: "last March" },
+    leftOut: [],
+  })) as ListMarked;
+  expect(reply.kind).toBe("list-edit");
+  expect(reply.edit?.entryId).toBe(id);
+  expect(reply.edit?.after.startMonth).toBe("2026-03");
+  expectMarks(reply, { key: "startMonth", words: "last March" });
+  expect(await listOf(request, EXPERIENCE)).toEqual(before);
 });

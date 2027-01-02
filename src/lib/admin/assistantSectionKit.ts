@@ -5,6 +5,7 @@ import type { SectionApprove } from "@/lib/admin/assistantSectionApprove";
 import type { RecordLoaders } from "@/lib/admin/assistantFamily";
 import { isString } from "./wire";
 import type { Guard } from "@/lib/admin/wire";
+import type { FactDecl } from "@/lib/admin/assistantWorkedOut";
 
 // What every list section's descriptor is made of, and the small helpers the descriptors share.
 // Client-safe: it reads nothing and writes nothing.
@@ -73,6 +74,8 @@ export type SectionField = {
   key: string;
   kind: FieldKind;
   role: FieldRole;
+  // How the value is read from the owner's words. A section whose every field declares it is read by that rule, not by role.
+  fact?: FactDecl;
   on: "add" | "set" | "both";
   // On an add, a null for this key is dropped (the key may be left empty).
   nullOnAdd?: true;

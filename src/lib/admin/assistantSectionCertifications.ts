@@ -25,9 +25,9 @@ export const certificationsSection: SectionDescriptor<CertificationContent> = {
   unclear: "The assistant could not prepare a certification change from that. Nothing was changed. Try rewording it.",
   endpoint: "/api/admin/certifications/",
   fields: [
-    { key: "name", kind: "text", role: "name", on: "both" },
-    { key: "link", kind: "text", role: "link", on: "both", nullOnAdd: true },
-    { key: "badge", kind: "text", role: "link", on: "both", nullOnAdd: true },
+    { key: "name", kind: "text", role: "name", fact: "name", on: "both" },
+    { key: "link", kind: "text", role: "link", fact: { fact: "exact", row: "url" }, on: "both", nullOnAdd: true },
+    { key: "badge", kind: "text", role: "link", fact: { fact: "exact", row: "icon" }, on: "both", nullOnAdd: true },
   ],
   rowKeys: KEYS,
   label: (c) => c.name,

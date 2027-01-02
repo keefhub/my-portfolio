@@ -27,7 +27,7 @@ export const SUGGEST_FIELDS: { [S in SuggestSubject]: Record<string, FieldPolicy
     tools: "judgement",
   },
   certifications: {
-    name: "fact",
+    name: "needed-fact",
     link: "fact",
     badge: "fact",
   },

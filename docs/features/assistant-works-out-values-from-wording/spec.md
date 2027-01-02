@@ -1,7 +1,7 @@
 # Values In Everyday Wording Are Understood And Marked — Feature Specification
 
 > Story: [story.md](story.md). Impact: [impact.md](impact.md). Design: docs/requirements/assistant-understands-free-wording-design.md.
-> Version 5 · 2027-01-02
+> Version 6 · 2027-01-02
 
 ## 1. Scenarios
 
@@ -305,6 +305,7 @@ Every Step that names an older spec: change only the assertions listed (and an e
   - change `src/app/components/admin/AssistantProfileCard.tsx`
   - change `src/app/components/admin/AssistantPostCards.tsx`
   - change `src/app/components/admin/AssistantChat.tsx`
+  - change `src/lib/server/answer.ts`
   - change `e2e/assistant-edits-profile.spec.ts`
   - change `e2e/assistant-drafts-blog-posts.spec.ts`
   - change `e2e/assistant-suggests-profile-and-post-fields.spec.ts`
@@ -316,7 +317,7 @@ Every Step that names an older spec: change only the assertions listed (and an e
   - `npx playwright test e2e/assistant-works-out-values-from-wording.spec.ts -g "E2E-26|E2E-27|E2E-28"` → 3 passed
   - `npx playwright test e2e/assistant-edits-profile.spec.ts e2e/assistant-drafts-blog-posts.spec.ts e2e/assistant-suggests-profile-and-post-fields.spec.ts e2e/assistant-fills-missing-fields-acceptance.spec.ts e2e/overview-assistant-acceptance.spec.ts --workers=1` → all pass
 - **Stop-if:** `slugOf` cannot be handed to `readFacts` as `compare`.
-- **Notes:** `AssistantChat.tsx` hands `reply.marks` to `profileEditSpec`. Older assertions. edits-profile E2E-07: email, resume link, social address ask; untyped `leftOut` gives a proposal; drafted figure and link stay unclear; shape rows unchanged. suggests-profile E2E-05: name and email ask. blog-posts: untyped address gives the title's address "Suggested"; untyped date gives today "Suggested"; "1 December 2026" gives 2026-12-01; E2E-10 title, tags, date rows ask; "5 December" gives 2026-12-05 marked; untyped `leftOut` proposes. suggests-post: "tomorrow" gives 2026-12-12 and "5 December" today, both "Suggested"; E2E-13 address and date rows propose. fills ACC-14: email asks; untyped post date proposes today.
+- **Notes:** `AssistantChat.tsx` hands `reply.marks` to `profileEditSpec`. `answer.ts`: only name the list sections `subscription-tags`, `spending-cards` and `spending-offsets` in the existing subscription tag, card and repayment sentences of `ASSISTANT_SYSTEM_TEXT` (E2E-ACC-20 of the overview acceptance spec fails on this since before the feature); the wording rules are Step 9's. A changed older test keeps its title. Older assertions. edits-profile E2E-07: email, resume link, social address ask; untyped `leftOut` gives a proposal; drafted figure and link stay unclear; shape rows unchanged. suggests-profile E2E-05: name and email ask. blog-posts: untyped address gives the title's address "Suggested"; untyped date gives today "Suggested"; "1 December 2026" gives 2026-12-01; E2E-10 title, tags, date rows ask; "5 December" gives 2026-12-05 marked; untyped `leftOut` proposes. suggests-post: "tomorrow" gives 2026-12-12 and "5 December" today, both "Suggested"; E2E-13 address and date rows propose. fills ACC-14: email asks; untyped post date proposes today.
 
 ### Step 7 — Study notes take everyday wording
 
@@ -392,6 +393,6 @@ Every Step that names an older spec: change only the assertions listed (and an e
 - **Risk:** low — instruction and documents only.
 - **Verify:**
   - `npx playwright test e2e/assistant-works-out-values-from-wording.spec.ts` → all pass
-  - `npx playwright test e2e/assistant-suggests-task-fields.spec.ts e2e/assistant-suggests-list-fields.spec.ts e2e/assistant-suggests-note-and-subscription-fields.spec.ts e2e/assistant-suggests-profile-and-post-fields.spec.ts e2e/assistant-manages-friend-repayments.spec.ts e2e/assistant-manages-other-lists.spec.ts e2e/assistant-manages-certifications.spec.ts --workers=1` → all pass
+  - `npx playwright test e2e/assistant-suggests-task-fields.spec.ts e2e/assistant-suggests-list-fields.spec.ts e2e/assistant-suggests-note-and-subscription-fields.spec.ts e2e/assistant-suggests-profile-and-post-fields.spec.ts e2e/assistant-manages-friend-repayments.spec.ts e2e/assistant-manages-other-lists.spec.ts e2e/assistant-manages-certifications.spec.ts e2e/overview-assistant-acceptance.spec.ts --workers=1` → all pass
 - **Stop-if:** an older spec asserts a sentence that the Contract removes.
 - **Notes:** Each document gets one amendment holding the phrase `worked out from the owner's words` (marked with those words; replaces the exact-words rule; in the intents, dated and pointing to `assistant-understands-free-wording-intent.md` §4). Keep the phrases older specs read in these documents.

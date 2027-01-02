@@ -2,7 +2,7 @@
 
 - **Slug:** `assistant-understands-free-wording`
 - **Owner:** Keith Lim
-- **Status:** draft
+- **Status:** ready (confirmed by the owner on 2027-01-02)
 
 ## 1. Goal
 

@@ -1,7 +1,7 @@
 # Values In Everyday Wording Are Understood And Marked — Feature Specification
 
 > Story: [story.md](story.md). Impact: [impact.md](impact.md). Design: docs/requirements/assistant-understands-free-wording-design.md.
-> Version 6 · 2027-01-02
+> Version 7 · 2027-01-02
 
 ## 1. Scenarios
 
@@ -357,6 +357,8 @@ Every Step that names an older spec: change only the assertions listed (and an e
   - change `src/lib/admin/assistantNotes.ts`
   - change `src/lib/admin/assistantMoney.ts`
   - change `src/lib/admin/assistantAnswers.ts`
+  - change `src/lib/admin/assistantSectionSubscriptions.ts`
+  - change `src/lib/admin/assistantSubscriptionTag.ts`
   - change `src/lib/server/assistantStore.ts`
   - change `src/lib/admin/assistantClient.ts`
   - change `src/app/components/admin/AssistantChangeCards.tsx`
@@ -375,7 +377,7 @@ Every Step that names an older spec: change only the assertions listed (and an e
   - `npx playwright test e2e/assistant-works-out-values-from-wording.spec.ts -g "E2E-30|E2E-31|E2E-32|E2E-33|E2E-34"` → 5 passed
   - `npx playwright test e2e/assistant-adds-task.spec.ts e2e/assistant-edits-and-deletes-tasks.spec.ts e2e/assistant-suggests-task-fields.spec.ts e2e/assistant-suggest-typed-values.spec.ts e2e/assistant-asks-when-unsure.spec.ts e2e/assistant-chat-follow-ups.spec.ts e2e/assistant-fills-missing-fields-acceptance.spec.ts e2e/overview-assistant-acceptance.spec.ts --workers=1` → all pass
 - **Stop-if:** a family still needs `kinds` once `facts` is required.
-- **Notes:** `TASK_FACTS` in `assistant.ts`; `ReplyFamily.facts` replaces `kinds`; `typedChecks` is deleted. `AssistantChat.tsx` hands `reply.marks` to `proposalSpec` and `taskEditSpec`. Task tags keep today's rule on an add (board tags pass, others kept only when typed); an edit's new tag neither on the board nor typed asks tag. `due` accepts plain words beside today's objects. Older assertions: edits E2E "Quarterly taxes" row asks name; where a task title is not in the instruction, `suggested` gains `title`. overview-assistant-acceptance reads the claimed kinds as `Object.keys(family.facts)`.
+- **Notes:** `TASK_FACTS` in `assistant.ts`; `ReplyFamily.facts` replaces `kinds`; `typedChecks` is deleted. `assistantSectionSubscriptions.ts` and `assistantSubscriptionTag.ts` call `typedIn` in place of `typedInLenient` (E2E-32). `AssistantChat.tsx` hands `reply.marks` to `proposalSpec` and `taskEditSpec`. Task tags keep today's rule on an add (board tags pass, others kept only when typed); an edit's new tag neither on the board nor typed asks tag. `due` accepts plain words beside today's objects. Older assertions: edits E2E "Quarterly taxes" row asks name; where a task title is not in the instruction, `suggested` gains `title`. overview-assistant-acceptance reads the claimed kinds as `Object.keys(family.facts)`.
 
 ### Step 9 — The model is told the new wording rules, and the documents say them
 
